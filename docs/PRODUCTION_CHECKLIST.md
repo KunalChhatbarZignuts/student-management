@@ -80,11 +80,11 @@ This guide details the steps and best practices for deploying the **Student Mana
    alembic current
    # Expected output: 09392ae07224 (head)
    ```
-4. **Seed Super Admin**:
+4. **Provision Super Admin**:
    ```bash
-   SEED_SUPER_ADMIN_EMAIL="superadmin@yourdomain.com" \
-   SEED_SUPER_ADMIN_PASSWORD="YourStrongSecurePassword123!" \
-   python scripts/seed_super_admin.py
+   SUPER_ADMIN_EMAIL="superadmin@yourdomain.com" \
+   SUPER_ADMIN_PASSWORD="YourStrongSecurePassword123!" \
+   PYTHONPATH=. python app/cli/provision_super_admin.py
    ```
 
 ---

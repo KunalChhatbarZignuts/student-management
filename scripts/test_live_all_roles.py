@@ -6,12 +6,15 @@ from fastapi.testclient import TestClient
 from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
-from app.models.academic_structure import Section
-from app.models.classroom import Subject
-from app.models.parent import Parent, ParentStudentLink
-from app.models.student import Student
-from app.models.teacher import Teacher
-from app.models.user import User
+from app.modules.models import (
+    Parent,
+    ParentStudentLink,
+    Section,
+    Student,
+    Subject,
+    Teacher,
+    User,
+)
 
 
 def run_full_role_test():

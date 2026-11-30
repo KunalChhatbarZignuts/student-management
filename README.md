@@ -217,11 +217,11 @@ cp .env.example .env
 alembic upgrade head
 ```
 
-### 6. Seed Initial Super Admin
+### 6. Provision Initial Super Admin
 ```bash
-python -m scripts.seed_super_admin
+PYTHONPATH=. python app/cli/provision_super_admin.py
 ```
-> Default seed credentials: `admin@school.local` / `ChangeMe@1234` (`must_change_password=True`).
+> Reads credentials from `.env` (`SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD`). Enforces strong password rules and sets `must_change_password=True`.
 
 ### 7. Start the Backend Server
 ```bash
