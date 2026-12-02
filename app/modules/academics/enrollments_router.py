@@ -1,8 +1,8 @@
 import uuid
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_client_ip, get_db, require_roles
+from app.dependencies import get_client_ip, get_current_user, get_db, require_roles
 from app.modules.users.models import User, UserRole
 from app.modules.academics.enrollment_schemas import (
     BulkEnrollmentRequest,
