@@ -19,6 +19,7 @@ import RequireRole from '@/components/guards/RequireRole';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import dynamic from 'next/dynamic';
 import { ROLES } from '@/lib/constants';
+import { useAuth } from '@/features/auth/hooks';
 
 import { teacherOnlineClassApi, onlineClassroomKeys } from '@/features/online-classroom/api';
 import { useOnlineClassroomFeed } from '@/features/online-classroom/useOnlineClassroomFeed';
@@ -37,6 +38,8 @@ const InstantClassDialog = dynamic(
 export default function OnlineClassroomPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { role } = useAuth();
+  const isTeacher = role === ROLES.TEACHER;
 
   // Real-time WebSocket feed subscription
   useOnlineClassroomFeed();
@@ -54,6 +57,7 @@ export default function OnlineClassroomPage() {
   const { data: stats, isLoading: loadingStats } = useQuery({
     queryKey: onlineClassroomKeys.stats(),
     queryFn: () => teacherOnlineClassApi.getStats(),
+    enabled: isTeacher,
   });
 
   // Fetch class list
@@ -66,6 +70,7 @@ export default function OnlineClassroomPage() {
         page,
         size: 20,
       }),
+    enabled: isTeacher,
   });
 
   // Start class mutation

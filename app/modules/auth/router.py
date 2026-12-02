@@ -32,7 +32,11 @@ STUDENT_COOKIE_NAME = "student_refresh_token"
 
 
 def _get_cookie_name(request: Request) -> str:
-    portal_header = (request.headers.get("x-portal-client") or "").lower()
+    portal_header = (
+        request.headers.get("x-portal-client")
+        or request.headers.get("x-client-portal")
+        or ""
+    ).lower()
     if portal_header in ("admin", "admin_portal"):
         return ADMIN_COOKIE_NAME
     if portal_header in ("student", "student_portal", "parent"):

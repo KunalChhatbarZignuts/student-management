@@ -54,7 +54,7 @@ export default function LearningOverviewTab({ overview, onNavigateTab }: Learnin
           <CardContent>
             <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={2}>
               <Box>
-                <Stack direction="row" alignItems="center" gap={1} mb={0.5}>
+                <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1} mb={0.5}>
                   <Chip
                     icon={<PsychologyIcon />}
                     label="AI Recommended Next Topic"

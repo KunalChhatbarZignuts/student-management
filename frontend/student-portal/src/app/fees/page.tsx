@@ -93,7 +93,7 @@ export default function FeesPage() {
       }
       return portalFeeApi.getMyFeeSchedule();
     },
-    enabled: isParent ? Boolean(selectedChild?.id) : true,
+    enabled: isParent && Boolean(selectedChild?.id),
   });
 
   // Fetch Receipt Detail

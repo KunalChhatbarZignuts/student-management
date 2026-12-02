@@ -100,6 +100,8 @@ export default function AILearningAssistantPage() {
         <Tabs
           value={currentTab}
           onChange={(_e, val) => setCurrentTab(val)}
+          variant="scrollable"
+          scrollButtons="auto"
           sx={{
             borderBottom: 1,
             borderColor: 'divider',

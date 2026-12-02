@@ -56,6 +56,7 @@ import DescriptionIcon from '@mui/icons-material/Description';
 
 import RequireRole from '@/components/guards/RequireRole';
 import { ROLES } from '@/lib/constants';
+import { useAuthStore } from '@/store/authStore';
 
 import {
   diaryApi,
@@ -98,6 +99,7 @@ const TYPE_CATEGORY_MAP: Record<string, string> = {
 export default function DigitalDiaryPage() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const role = useAuthStore((s) => s.user?.role);
 
   const [entries, setEntries] = React.useState<DiaryEntry[]>([]);
   const [context, setContext] = React.useState<TeacherContext | null>(null);
@@ -224,8 +226,10 @@ export default function DigitalDiaryPage() {
   }, [statusFilter, typeFilter, sectionFilter, search]);
 
   React.useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (!role || role === ROLES.TEACHER) {
+      loadData();
+    }
+  }, [role, loadData]);
 
   const handleComposeOpen = () => {
     setEditingEntryId(null);

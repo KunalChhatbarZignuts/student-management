@@ -65,7 +65,7 @@ apiClient.interceptors.response.use(
     }
 
     const status = error.response.status;
-    const shouldRefresh = status === 401 || status === 403;
+    const shouldRefresh = status === 401;
     const isAuthUrl =
       originalRequest.url?.includes('/auth/refresh') ||
       originalRequest.url?.includes('/auth/login');

@@ -9,6 +9,8 @@ import { useAuthStore } from '@/store/authStore';
 import { authApi } from '@/features/auth/api';
 import { STUDENT_PORTAL_ALLOWED_ROLES } from '@/lib/constants';
 
+let bootstrapPromise: Promise<string | null> | null = null;
+
 export default function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const { isBootstrapped, setBootstrapped, setAuth, clearAuth } = useAuthStore();
   const [initError, setInitError] = React.useState<string | null>(null);
@@ -17,32 +19,37 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
     let isMounted = true;
 
     async function initializeSession() {
-      try {
-        const tokenRes = await authApi.refresh();
-        useAuthStore.getState().setAccessToken(tokenRes.access_token);
+      if (!bootstrapPromise) {
+        bootstrapPromise = (async () => {
+          try {
+            const tokenRes = await authApi.refresh();
+            useAuthStore.getState().setAccessToken(tokenRes.access_token);
 
-        const me = await authApi.getMe();
+            const me = await authApi.getMe();
 
-        if (!STUDENT_PORTAL_ALLOWED_ROLES.includes(me.role)) {
-          await authApi.logout().catch(() => {});
-          clearAuth("You don't have access to this portal");
-          if (isMounted) {
-            setInitError("You don't have access to this portal");
-            setBootstrapped(true);
+            if (!STUDENT_PORTAL_ALLOWED_ROLES.includes(me.role)) {
+              await authApi.logout().catch(() => {});
+              clearAuth("You don't have access to this portal");
+              return "You don't have access to this portal";
+            }
+
+            setAuth(tokenRes.access_token, me);
+            return null;
+          } catch {
+            clearAuth();
+            return null;
+          } finally {
+            bootstrapPromise = null;
           }
-          return;
-        }
+        })();
+      }
 
-        if (isMounted) {
-          setAuth(tokenRes.access_token, me);
-          setBootstrapped(true);
+      const errorMsg = await bootstrapPromise;
+      if (isMounted) {
+        if (errorMsg) {
+          setInitError(errorMsg);
         }
-      } catch {
-        // No active session or refresh expired
-        if (isMounted) {
-          clearAuth();
-          setBootstrapped(true);
-        }
+        setBootstrapped(true);
       }
     }
 
