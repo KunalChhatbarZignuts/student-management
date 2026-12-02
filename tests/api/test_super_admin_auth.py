@@ -6,10 +6,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.modules.models
-from app.db.base import Base
-from app.core.deps import get_db, get_current_user
+from app.database.base import Base
+from app.dependencies import get_db, get_current_user
 from app.main import app
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.modules.users.models import User, UserRole, UserStatus
 from app.modules.auth.invite_models import Invite
 from app.core.security import hash_password, create_access_token
 
@@ -140,7 +140,7 @@ def test_super_admin_update_admin_permissions(super_admin_client, test_db):
 
 def test_scoped_admin_permission_guard(test_db):
     """Admin lacking specific permission gets HTTP 403 when invoking require_admin_permission."""
-    from app.core.deps import require_admin_permission
+    from app.dependencies import require_admin_permission
     from fastapi import Request
 
     scoped_admin = User(

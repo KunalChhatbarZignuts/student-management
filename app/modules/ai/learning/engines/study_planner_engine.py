@@ -10,11 +10,7 @@ from app.modules.ai.learning.dtos import (
     StudyPlanItemDTO,
     StudentStudySettingsDTO,
 )
-from app.modules.ai.learning.schemas import (
-    DailyStudyPlanResponse,
-    WeeklyStudyPlanResponse,
-    StudentStudySettingsResponse,
-)
+from app.modules.ai.learning.schemas import DailyStudyPlanResponse, WeeklyStudyPlanResponse
 
 logger = logging.getLogger(__name__)
 

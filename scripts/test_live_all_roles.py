@@ -4,7 +4,7 @@ import uuid
 from fastapi.testclient import TestClient
 
 from app.core.security import create_access_token
-from app.db.session import SessionLocal
+from app.database.session import SessionLocal
 from app.main import app
 from app.modules.models import (
     Parent,

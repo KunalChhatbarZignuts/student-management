@@ -3,10 +3,10 @@ import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
-from fastapi import HTTPException, status
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.modules.online_classroom.models import (
     OnlineClass,
     OnlineClassParticipant,
@@ -18,17 +18,17 @@ from app.modules.online_classroom.models import (
 )
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User
 from app.modules.online_classroom.schemas import (
+    AdminOnlineClassCreate,
     OnlineClassCreate,
     OnlineClassDetailResponse,
     OnlineClassParticipantResponse,
+    OnlineClassPermissionsUpdate,
     OnlineClassResponse,
     OnlineClassStatsResponse,
     OnlineClassUpdate,
     PreJoinResponse,
     RecordingResponse,
-    CreateRecordingRequest,
 )
 from app.modules.online_classroom.ws_manager import ws_manager
 
@@ -79,10 +79,7 @@ class OnlineClassroomService:
         # Prevent scheduling in the past
         today = date.today()
         if data.scheduled_date < today:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Scheduled date cannot be in the past",
-            )
+            raise BadRequestError("Scheduled date cannot be in the past")
 
         online_class = OnlineClass(
             teacher_id=teacher_id,
@@ -155,10 +152,7 @@ class OnlineClassroomService:
         ).unique().scalars().first()
 
         if not online_class:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Online class not found or you do not have permission to access it",
-            )
+            raise NotFoundError("Online class not found or you do not have permission to access it")
         return online_class
 
     @staticmethod
@@ -177,10 +171,7 @@ class OnlineClassroomService:
         ).unique().scalars().first()
 
         if not online_class:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Online class not found",
-            )
+            raise NotFoundError("Online class not found")
 
         base_res = OnlineClassroomService._format_class_response(online_class)
         participant_items: list[OnlineClassParticipantResponse] = []
@@ -268,10 +259,7 @@ class OnlineClassroomService:
         online_class = OnlineClassroomService.get_online_class_for_teacher(db, class_id, teacher_id)
 
         if online_class.status in (OnlineClassStatus.COMPLETED.value, OnlineClassStatus.CANCELLED.value):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cannot edit an online class that is {online_class.status}",
-            )
+            raise BadRequestError(f"Cannot edit an online class that is {online_class.status}")
 
         if data.title is not None:
             online_class.title = data.title.strip()
@@ -279,10 +267,7 @@ class OnlineClassroomService:
             online_class.description = data.description.strip()
         if data.scheduled_date is not None:
             if data.scheduled_date < date.today():
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Scheduled date cannot be in the past",
-                )
+                raise BadRequestError("Scheduled date cannot be in the past")
             online_class.scheduled_date = data.scheduled_date
         if data.start_time is not None:
             online_class.start_time = data.start_time
@@ -337,10 +322,7 @@ class OnlineClassroomService:
     ) -> OnlineClass:
         online_class = OnlineClassroomService.get_online_class_for_teacher(db, class_id, teacher_id)
         if online_class.status == OnlineClassStatus.COMPLETED.value:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot cancel a completed class",
-            )
+            raise BadRequestError("Cannot cancel a completed class")
         online_class.status = OnlineClassStatus.CANCELLED.value
         db.commit()
         db.refresh(online_class)
@@ -354,10 +336,7 @@ class OnlineClassroomService:
         online_class = OnlineClassroomService.get_online_class_for_teacher(db, class_id, teacher.id)
 
         if online_class.status == OnlineClassStatus.CANCELLED.value:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot start a cancelled online class",
-            )
+            raise BadRequestError("Cannot start a cancelled online class")
 
         now = datetime.now(timezone.utc)
         online_class.status = OnlineClassStatus.LIVE.value
@@ -513,10 +492,7 @@ class OnlineClassroomService:
         ).unique().scalars().first()
 
         if not online_class:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Online class not found",
-            )
+            raise NotFoundError("Online class not found")
 
         # Check authorization
         is_participant = any(
@@ -791,10 +767,7 @@ class OnlineClassroomService:
         ).scalar_one_or_none()
 
         if not recording:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Class recording not found",
-            )
+            raise NotFoundError("Class recording not found")
 
         # Authorization checks: Admin / SuperAdmin can access any recording
         is_admin = any(r in ["ADMIN", "SUPER_ADMIN"] for r in user_roles)
@@ -808,7 +781,7 @@ class OnlineClassroomService:
                 # Check student enrollment
                 student = db.execute(select(Student).where(Student.user_id == user_id)).scalar_one_or_none()
                 if not student:
-                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized to stream recording")
+                    raise ForbiddenError("Unauthorized to stream recording")
                 enrolled = db.execute(
                     select(OnlineClassParticipant).where(
                         OnlineClassParticipant.online_class_id == cls.id,
@@ -817,7 +790,7 @@ class OnlineClassroomService:
                     )
                 ).scalar_one_or_none()
                 if not enrolled:
-                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Student is not enrolled in this recorded class")
+                    raise ForbiddenError("Student is not enrolled in this recorded class")
 
         return {
             "recording_id": recording.id,
@@ -837,7 +810,7 @@ class OnlineClassroomService:
         ).scalar_one_or_none()
 
         if not recording:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording not found")
+            raise NotFoundError("Recording not found")
 
         recording.processing_status = "ARCHIVED"
         recording.is_published = False
@@ -877,7 +850,7 @@ class OnlineClassroomService:
         ).scalar_one_or_none()
 
         if not recording:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording not found")
+            raise NotFoundError("Recording not found")
 
         online_class_id = recording.online_class_id
         file_name = recording.file_name
@@ -911,7 +884,7 @@ class OnlineClassroomService:
             .where(OnlineClass.id == class_id)
         ).scalar_one_or_none()
         if not cls:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Online class not found")
+            raise NotFoundError("Online class not found")
 
         teacher_name = (
             f"{cls.teacher.first_name} {cls.teacher.last_name}" if cls.teacher else "Teacher"
@@ -1019,5 +992,201 @@ class OnlineClassroomService:
                 )
             )
         return items, total
+
+    @staticmethod
+    def resolve_student_for_user(db: Session, user_id: uuid.UUID) -> Student:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        student = OnlineClassroomRepository.get_student_by_user(db, user_id)
+        if not student:
+            raise NotFoundError("Student profile not found for this account")
+        return student
+
+    @staticmethod
+    def search_students_for_invitation(
+        db: Session,
+        *,
+        search: str | None = None,
+        grade_id: uuid.UUID | None = None,
+        section_id: uuid.UUID | None = None,
+        limit: int = 50,
+    ) -> dict[str, list[dict[str, Any]]]:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        students = OnlineClassroomRepository.search_students(
+            db, search=search, grade_id=grade_id, section_id=section_id, limit=limit
+        )
+        return {
+            "items": [
+                {
+                    "id": str(st.id),
+                    "student_code": st.student_code,
+                    "first_name": st.first_name,
+                    "last_name": st.last_name,
+                    "class_name": (
+                        f"{st.current_grade.name} - {st.current_section.name}"
+                        if (st.current_grade and st.current_section)
+                        else (st.current_grade.name if st.current_grade else (st.class_name or ""))
+                    ),
+                }
+                for st in students
+            ]
+        }
+
+    @staticmethod
+    def get_online_class_record(db: Session, class_id: uuid.UUID) -> OnlineClass | None:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        return OnlineClassroomRepository.get_class(db, class_id)
+
+    @staticmethod
+    def get_teacher_class_for_token(
+        db: Session,
+        class_id: uuid.UUID,
+        teacher_id: uuid.UUID,
+    ) -> OnlineClass:
+        online_class = OnlineClassroomService.get_online_class_for_teacher(db, class_id, teacher_id)
+        if online_class.status == "CANCELLED":
+            raise BadRequestError("Cannot join a cancelled online class")
+        return online_class
+
+    @staticmethod
+    def get_student_class_detail(
+        db: Session,
+        class_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> OnlineClassDetailResponse:
+        student = OnlineClassroomService.resolve_student_for_user(db, user_id)
+        detail = OnlineClassroomService.get_online_class_detail(db, class_id)
+        if not any(p.student_id == student.id for p in detail.participants):
+            raise ForbiddenError("You are not authorized to view this online class")
+        return detail
+
+    @staticmethod
+    def get_student_class_for_token(
+        db: Session,
+        class_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> tuple[OnlineClass, Student]:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        student = OnlineClassroomService.resolve_student_for_user(db, user_id)
+        pre_join = OnlineClassroomService.get_pre_join_info(db, class_id, student.id)
+        if not pre_join.can_join:
+            raise ForbiddenError(pre_join.block_reason or "You cannot enter this room at this time")
+        online_class = OnlineClassroomRepository.get_class(db, class_id)
+        if not online_class:
+            raise NotFoundError("Class not found")
+        return online_class, student
+
+    @staticmethod
+    def get_admin_observer_class(db: Session, class_id: uuid.UUID) -> OnlineClass:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        online_class = OnlineClassroomRepository.get_class(db, class_id)
+        if not online_class:
+            raise NotFoundError("Online class not found")
+        return online_class
+
+    @staticmethod
+    def create_admin_online_class(
+        db: Session,
+        data: AdminOnlineClassCreate,
+    ) -> OnlineClass:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        teacher = OnlineClassroomRepository.get_teacher(db, data.teacher_id)
+        if not teacher:
+            raise NotFoundError("Assigned teacher not found")
+        return OnlineClassroomService.create_online_class(db, data.teacher_id, data)
+
+    @staticmethod
+    def update_admin_class_permissions(
+        db: Session,
+        class_id: uuid.UUID,
+        payload: OnlineClassPermissionsUpdate,
+    ) -> OnlineClass:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        online_class = OnlineClassroomRepository.get_class(db, class_id)
+        if not online_class:
+            raise NotFoundError("Online class not found")
+
+        if payload.allow_student_mic is not None:
+            online_class.allow_student_mic = payload.allow_student_mic
+        if payload.allow_student_cam is not None:
+            online_class.allow_student_cam = payload.allow_student_cam
+        if payload.allow_student_chat is not None:
+            online_class.allow_student_chat = payload.allow_student_chat
+        if payload.allow_student_whiteboard is not None:
+            online_class.allow_student_whiteboard = payload.allow_student_whiteboard
+
+        db.add(online_class)
+        db.commit()
+        db.refresh(online_class)
+        return online_class
+
+    @staticmethod
+    def terminate_admin_online_class(
+        db: Session,
+        class_id: uuid.UUID,
+    ) -> OnlineClass:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        online_class = OnlineClassroomRepository.get_class(db, class_id)
+        if not online_class:
+            raise NotFoundError("Online class not found")
+        return OnlineClassroomService.end_online_class(db, class_id, online_class.teacher_id)
+
+    @staticmethod
+    def resolve_ws_participant_name(
+        db: Session,
+        student_user_id: str | uuid.UUID,
+        raw_name: str | None,
+    ) -> str:
+        from app.modules.online_classroom.repository import OnlineClassroomRepository
+
+        resolved_name = raw_name
+        if not resolved_name or resolved_name in ("Student", "Anonymous", ""):
+            try:
+                target_uuid = uuid.UUID(str(student_user_id))
+                student_rec = OnlineClassroomRepository.get_student_by_user_or_id(db, target_uuid)
+                if student_rec:
+                    resolved_name = f"{student_rec.first_name} {student_rec.last_name}".strip()
+                else:
+                    user_rec = OnlineClassroomRepository.get_user(db, target_uuid)
+                    if user_rec and user_rec.email:
+                        resolved_name = user_rec.email.split("@")[0].replace(".", " ").title()
+            except Exception:
+                pass
+        return resolved_name or "Student"
+
+    @staticmethod
+    def apply_ws_permission_update(
+        db: Session,
+        cls_record: OnlineClass | None,
+        payload: dict[str, Any],
+    ) -> dict[str, bool]:
+        if cls_record:
+            if "allowMic" in payload or "allow_student_mic" in payload:
+                cls_record.allow_student_mic = bool(payload.get("allowMic", payload.get("allow_student_mic")))
+            if "allowCam" in payload or "allow_student_cam" in payload:
+                cls_record.allow_student_cam = bool(payload.get("allowCam", payload.get("allow_student_cam")))
+            if "allowChat" in payload or "allow_student_chat" in payload:
+                cls_record.allow_student_chat = bool(payload.get("allowChat", payload.get("allow_student_chat")))
+            if "allowWhiteboard" in payload or "allow_student_whiteboard" in payload:
+                cls_record.allow_student_whiteboard = bool(
+                    payload.get("allowWhiteboard", payload.get("allow_student_whiteboard"))
+                )
+            db.commit()
+
+        return {
+            "allow_student_mic": cls_record.allow_student_mic if cls_record else bool(payload.get("allowMic", True)),
+            "allow_student_cam": cls_record.allow_student_cam if cls_record else bool(payload.get("allowCam", True)),
+            "allow_student_chat": cls_record.allow_student_chat if cls_record else bool(payload.get("allowChat", True)),
+            "allow_student_whiteboard": (
+                cls_record.allow_student_whiteboard if cls_record else bool(payload.get("allowWhiteboard", False))
+            ),
+        }
 
 

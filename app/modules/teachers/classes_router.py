@@ -2,8 +2,8 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_teacher, get_db, require_class_access
-from app.modules.academics.models import Section
+from app.dependencies import get_current_teacher, get_db, require_class_access
+from app.modules.academics.structure_models import Section
 from app.modules.teachers.models import Teacher
 from app.modules.academics.classroom_schemas import ClassRosterResponse, TeacherAssignmentResponse
 from app.modules.academics import assignment_service

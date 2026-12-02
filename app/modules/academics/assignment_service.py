@@ -1,7 +1,7 @@
 import uuid
 
-from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
+from app.core.exceptions import ConflictError, NotFoundError
 from sqlalchemy.orm import Session
 
 from app.modules.academics.classroom_models import Subject, TeacherAssignment
@@ -57,10 +57,7 @@ def create_class(
         )
     ).scalars().first()
     if existing_sec:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Class '{payload.name}-{payload.section}' already exists for year '{payload.academic_year}'",
-        )
+        raise ConflictError(f"Class '{payload.name}-{payload.section}' already exists for year '{payload.academic_year}'")
 
     section = Section(
         grade_id=grade.id,
@@ -161,10 +158,7 @@ def create_subject(
         select(Subject).where(Subject.code == payload.code.strip())
     ).scalar_one_or_none()
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Subject with code '{payload.code}' already exists",
-        )
+        raise ConflictError(f"Subject with code '{payload.code}' already exists")
 
     subject = Subject(
         name=payload.name.strip(),
@@ -224,10 +218,7 @@ def delete_subject(
 ) -> dict:
     subject = db.get(Subject, subject_id)
     if not subject:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Subject not found",
-        )
+        raise NotFoundError("Subject not found")
 
     # Deactivate active TeacherSubject assignments
     active_ts = db.execute(
@@ -283,16 +274,16 @@ def assign_teacher_to_class(
 ) -> TeacherAssignmentResponse:
     teacher = db.get(Teacher, payload.teacher_id)
     if not teacher:
-        raise HTTPException(status_code=404, detail="Teacher not found")
+        raise NotFoundError("Teacher not found")
 
     section = db.get(Section, payload.class_id)
     if not section or section.status != "active":
-        raise HTTPException(status_code=404, detail="Class not found or inactive")
+        raise NotFoundError("Class not found or inactive")
     grade = db.get(Grade, section.grade_id) if section else None
 
     subject = db.get(Subject, payload.subject_id)
     if not subject or subject.status != "active":
-        raise HTTPException(status_code=404, detail="Subject not found or inactive")
+        raise NotFoundError("Subject not found or inactive")
 
     existing = db.execute(
         select(TeacherAssignment).where(
@@ -304,10 +295,7 @@ def assign_teacher_to_class(
         )
     ).scalar_one_or_none()
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Teacher is already assigned to this class and subject for the given academic year",
-        )
+        raise ConflictError("Teacher is already assigned to this class and subject for the given academic year")
 
     assignment = TeacherAssignment(
         teacher_id=payload.teacher_id,
@@ -353,7 +341,7 @@ def unassign_teacher(
 ) -> dict[str, str]:
     assignment = db.get(TeacherAssignment, assignment_id)
     if not assignment or assignment.status != "active":
-        raise HTTPException(status_code=404, detail="Teacher assignment not found or already unassigned")
+        raise NotFoundError("Teacher assignment not found or already unassigned")
 
     # Soft delete per specification
     assignment.status = "inactive"

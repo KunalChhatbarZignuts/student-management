@@ -12,13 +12,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.modules.models
-from app.core.deps import get_current_user, get_db
-from app.db.base import Base
+from app.dependencies import get_current_user, get_db
+from app.database.base import Base
 from app.main import app
 from app.modules.ai.assistant.models import AIStudentConversation, AIStudentMessage, MessageSender
 from app.modules.ai.assistant.knowledge_models import SchoolKnowledgeChunk, SchoolKnowledgeDocument
 from app.modules.students.models import Student
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.modules.users.models import User, UserRole, UserStatus
 from app.modules.ai.assistant import service as ai_assistant_service, tools as ai_assistant_tools
 from app.modules.ai.assistant.hf_provider import HuggingFaceProvider, hf_provider
 from app.modules.ai.assistant.rag_service import AIRagService, ai_rag_service, chunk_text

@@ -5,8 +5,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, get_db, require_roles
-from app.modules.auth.models import User
+from app.dependencies import get_db, require_roles
+from app.modules.users.models import User
 from app.modules.attendance.absence_notification_schemas import (
     AbsenceNotificationLogItem,
     AbsenceNotificationSummary,

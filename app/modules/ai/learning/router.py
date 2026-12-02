@@ -2,14 +2,12 @@ import datetime as dt
 import logging
 import uuid
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, desc
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_db, require_roles
-from app.modules.auth.models import User, UserRole
+from app.dependencies import get_current_student, get_db
+from app.modules.ai.learning.repository import LearningRepository
 from app.modules.students.models import Student
-from app.modules.ai.learning.models import AIPracticeSession
 from app.modules.ai.learning.schemas import (
     LearningOverviewResponse,
     SubjectLearningDetail,
@@ -28,7 +26,6 @@ from app.modules.ai.learning.schemas import (
     RescheduleStudyPlanItemRequest,
     TopicMasteryMatrixResponse,
     StudentMistakeResponse,
-    ResolveStudentMistakeRequest,
     ConceptTutorExplainRequest,
     ConceptTutorExplainResponse,
     CreateRoutineActivityRequest,
@@ -38,20 +35,13 @@ from app.modules.ai.learning.schemas import (
     StudySessionResponse,
     StudyPlanItemResponse,
 )
-from app.modules.ai.learning.dtos import (
-    LearningRecommendationDTO,
-    DailyStudyPlanDTO,
-    StudyPlanItemDTO,
-    StudentStudySettingsDTO,
-)
+from app.modules.ai.learning.dtos import DailyStudyPlanDTO, StudyPlanItemDTO
 from app.modules.ai.learning import service as ai_learning_service
 from app.modules.ai.learning import practice_service as ai_practice_service
 from app.modules.ai.learning.engines import (
     get_topic_mastery_matrix,
     get_or_create_daily_study_plan,
     get_weekly_study_plan,
-    add_custom_study_plan_item,
-    reschedule_study_plan_item,
     get_or_create_student_study_settings,
     update_student_study_settings,
     get_daily_routine,
@@ -77,23 +67,10 @@ router = APIRouter(
 )
 
 
-def _get_current_student(
-    current_user: User = Depends(require_roles(UserRole.STUDENT.value)),
-    db: Session = Depends(get_db),
-) -> Student:
-    student = db.execute(select(Student).where(Student.user_id == current_user.id)).scalar_one_or_none()
-    if not student:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student profile not found for authenticated user",
-        )
-    return student
-
-
 # 1. Overview
 @router.get("/overview", response_model=LearningOverviewResponse)
 def get_learning_overview(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return ai_learning_service.get_learning_overview(student.id, db)
@@ -102,7 +79,7 @@ def get_learning_overview(
 # 2. Subjects breakdown
 @router.get("/subjects", response_model=list[SubjectLearningDetail])
 def get_student_subjects(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return ai_learning_service.get_student_subjects_detail(student.id, db)
@@ -111,7 +88,7 @@ def get_student_subjects(
 # 3. Learning path recommendations
 @router.get("/learning-path", response_model=list[RecommendationResponse])
 def get_learning_path(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     perf = ai_learning_service.compute_student_exam_performance(student.id, db)
@@ -121,7 +98,7 @@ def get_learning_path(
 
 @router.post("/learning-path/recalculate", response_model=list[RecommendationResponse])
 def recalculate_learning_path(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     perf = ai_learning_service.compute_student_exam_performance(student.id, db)
@@ -133,23 +110,21 @@ def recalculate_learning_path(
 def update_recommendation_status(
     recommendation_id: uuid.UUID,
     payload: dict[str, Any],
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
-    perf = ai_learning_service.compute_student_exam_performance(student.id, db)
-    recs = ai_learning_service.ensure_learning_recommendations(student, perf.get("subject_summaries", []), db)
-    rec = recs[0] if recs else None
-    if not rec:
-        raise HTTPException(status_code=404, detail="Recommendation not found")
-    res = RecommendationResponse.model_validate(rec)
-    res.status = payload.get("status", "IN_PROGRESS")
-    return res
+    return ai_learning_service.update_recommendation_status(
+        student=student,
+        recommendation_id=recommendation_id,
+        status_value=payload.get("status", "IN_PROGRESS"),
+        db=db,
+    )
 
 
 # 4. Daily plan & routine
 @router.get("/daily-plan", response_model=DailyStudyPlanResponse)
 def get_daily_study_plan(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     plan = get_or_create_daily_study_plan(student, db)
@@ -160,7 +135,7 @@ def get_daily_study_plan(
 def update_study_plan_item(
     item_id: uuid.UUID,
     payload: UpdateStudyPlanItemRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     plan = get_or_create_daily_study_plan(student, db)
@@ -172,7 +147,7 @@ def update_study_plan_item(
 @router.post("/daily-plan/items", response_model=DailyStudyPlanResponse, status_code=status.HTTP_201_CREATED)
 def add_study_plan_item(
     payload: CreateStudyPlanItemRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     plan = get_or_create_daily_study_plan(student, db)
@@ -191,7 +166,7 @@ def add_study_plan_item(
 @router.get("/daily-routine", response_model=DailyStudyPlanResponse)
 def get_routine(
     plan_date: dt.date | None = None,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return get_daily_routine(student, plan_date, db)
@@ -200,7 +175,7 @@ def get_routine(
 @router.post("/daily-routine/activities", response_model=DailyStudyPlanResponse, status_code=status.HTTP_201_CREATED)
 def add_routine_activity(
     payload: CreateRoutineActivityRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return create_routine_activity(student, payload.model_dump(), db)
@@ -210,7 +185,7 @@ def add_routine_activity(
 def edit_routine_activity(
     activity_id: uuid.UUID,
     payload: UpdateRoutineActivityRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return update_routine_activity(student, activity_id, payload.model_dump(exclude_unset=True), db)
@@ -220,7 +195,7 @@ def edit_routine_activity(
 def change_activity_status(
     activity_id: uuid.UUID,
     payload: UpdateActivityStatusRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return update_activity_status(student, activity_id, payload.status, payload.additional_seconds_spent, db)
@@ -229,7 +204,7 @@ def change_activity_status(
 @router.delete("/daily-routine/activities/{activity_id}", response_model=DailyStudyPlanResponse)
 def remove_routine_activity(
     activity_id: uuid.UUID,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return delete_routine_activity(student, activity_id, db)
@@ -238,7 +213,7 @@ def remove_routine_activity(
 @router.put("/daily-routine/activities-reorder", response_model=list[StudyPlanItemResponse])
 def reorder_activities(
     payload: dict[str, list[uuid.UUID]],
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return reorder_routine_activities(student, payload.get("ordered_activity_ids", []), db)
@@ -247,7 +222,7 @@ def reorder_activities(
 @router.post("/daily-routine/duplicate", response_model=DailyStudyPlanResponse)
 def duplicate_routine_endpoint(
     payload: DuplicateRoutineRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return duplicate_routine(student, payload.source_date, payload.target_date, payload.activity_ids, db)
@@ -255,7 +230,7 @@ def duplicate_routine_endpoint(
 
 @router.get("/study-sessions/active", response_model=StudySessionResponse | None)
 def active_session_endpoint(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return get_active_study_session(student.id, db)
@@ -264,7 +239,7 @@ def active_session_endpoint(
 @router.post("/study-sessions/start", response_model=StudySessionResponse, status_code=status.HTTP_201_CREATED)
 def start_session_endpoint(
     payload: dict[str, Any],
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return start_study_session(
@@ -278,7 +253,7 @@ def start_session_endpoint(
 @router.post("/study-sessions/{session_id}/pause", response_model=StudySessionResponse)
 def pause_session_endpoint(
     session_id: uuid.UUID,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return pause_study_session(student, session_id, db)
@@ -287,7 +262,7 @@ def pause_session_endpoint(
 @router.post("/study-sessions/{session_id}/resume", response_model=StudySessionResponse)
 def resume_session_endpoint(
     session_id: uuid.UUID,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return resume_study_session(student, session_id, db)
@@ -297,7 +272,7 @@ def resume_session_endpoint(
 def finish_session_endpoint(
     session_id: uuid.UUID,
     payload: dict[str, Any] | None = None,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     notes = payload.get("notes") if payload else None
@@ -308,7 +283,7 @@ def finish_session_endpoint(
 @router.post("/study-sessions/{session_id}/cancel", response_model=StudySessionResponse)
 def cancel_session_endpoint(
     session_id: uuid.UUID,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return cancel_study_session(student, session_id, db)
@@ -318,7 +293,7 @@ def cancel_session_endpoint(
 @router.post("/practice/generate", response_model=PracticeSessionPublic, status_code=status.HTTP_201_CREATED)
 def generate_practice(
     payload: GeneratePracticeRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     count = payload.num_questions or payload.question_count or 5
@@ -336,7 +311,7 @@ def generate_practice(
 def submit_practice(
     session_id: uuid.UUID,
     payload: SubmitPracticeRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return ai_practice_service.evaluate_practice_session(
@@ -349,22 +324,10 @@ def submit_practice(
 
 @router.get("/history", response_model=list[PracticeHistoryItem])
 def get_practice_history(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
-    sessions = (
-        db.execute(
-            select(AIPracticeSession)
-            .where(
-                AIPracticeSession.student_id == student.id,
-                AIPracticeSession.completed_at.isnot(None),
-            )
-            .order_by(desc(AIPracticeSession.completed_at))
-            .limit(20)
-        )
-        .scalars()
-        .all()
-    )
+    sessions = LearningRepository.list_completed_practice_sessions(db, student.id, limit=20)
     return [
         PracticeHistoryItem(
             session_id=s.id,
@@ -383,7 +346,7 @@ def get_practice_history(
 @router.post("/chat")
 def chat_with_learning_assistant(
     payload: dict[str, Any],
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     # Delegate to unified student assistant chat service
@@ -396,7 +359,7 @@ def chat_with_learning_assistant(
 # 6. Settings, Mastery, Mistakes
 @router.get("/settings", response_model=StudentStudySettingsResponse)
 def get_settings(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     settings = get_or_create_student_study_settings(student.id, db)
@@ -406,7 +369,7 @@ def get_settings(
 @router.put("/settings", response_model=StudentStudySettingsResponse)
 def update_settings(
     payload: UpdateStudentStudySettingsRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     settings = update_student_study_settings(student.id, payload.model_dump(exclude_unset=True), db)
@@ -415,7 +378,7 @@ def update_settings(
 
 @router.get("/weekly-plan", response_model=WeeklyStudyPlanResponse)
 def get_weekly_plan(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return get_weekly_study_plan(student, db)
@@ -425,7 +388,7 @@ def get_weekly_plan(
 def reschedule_item(
     item_id: uuid.UUID,
     payload: RescheduleStudyPlanItemRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     target = payload.target_date or (dt.date.today() + dt.timedelta(days=1))
@@ -455,7 +418,7 @@ def reschedule_item(
 @router.get("/mastery", response_model=TopicMasteryMatrixResponse)
 def get_topic_mastery(
     subject_id: uuid.UUID | None = None,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return get_topic_mastery_matrix(student.id, subject_id, db)
@@ -463,7 +426,7 @@ def get_topic_mastery(
 
 @router.get("/mistakes", response_model=list[StudentMistakeResponse])
 def get_student_mistakes(
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return []
@@ -472,7 +435,7 @@ def get_student_mistakes(
 @router.patch("/mistakes/{mistake_id}/resolve")
 def resolve_mistake(
     mistake_id: uuid.UUID,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return {"success": True, "resolved_id": str(mistake_id)}
@@ -481,7 +444,7 @@ def resolve_mistake(
 @router.post("/tutor/explain", response_model=ConceptTutorExplainResponse)
 def tutor_explain(
     payload: ConceptTutorExplainRequest,
-    student: Student = Depends(_get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     return ConceptTutorExplainResponse(

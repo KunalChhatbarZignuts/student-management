@@ -66,8 +66,8 @@ print("\n4. Testing Multi-Role Authentication & Core Protected APIs:")
 
 import app.modules.models
 from app.core.security import create_access_token
-from app.db.session import SessionLocal
-from app.modules.auth.models import User
+from app.database.session import SessionLocal
+from app.modules.users.models import User
 
 db = SessionLocal()
 

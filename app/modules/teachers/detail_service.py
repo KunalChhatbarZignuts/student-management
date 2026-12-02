@@ -1,8 +1,8 @@
 import uuid
-from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import NotFoundError
 from app.modules.academics.structure_models import (
     AcademicYear,
     Grade,
@@ -15,7 +15,8 @@ from app.modules.academics.structure_models import (
 from app.modules.attendance.models import AttendanceRecord, AttendanceSession
 from app.modules.academics.classroom_models import Subject, TeacherAssignment
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User
+from app.modules.users.models import User
+from app.shared.validators import format_day_of_week
 from app.modules.teachers.detail_schemas import (
     ComprehensiveTeacherDetailResponse,
     TeacherAttendanceSessionLog,
@@ -27,27 +28,6 @@ from app.modules.teachers.detail_schemas import (
 )
 
 
-DAYS_OF_WEEK_MAP = {
-    1: "MONDAY",
-    2: "TUESDAY",
-    3: "WEDNESDAY",
-    4: "THURSDAY",
-    5: "FRIDAY",
-    6: "SATURDAY",
-    7: "SUNDAY",
-}
-
-
-def format_day_of_week(val: int | str) -> str:
-    if isinstance(val, int):
-        return DAYS_OF_WEEK_MAP.get(val, f"DAY {val}")
-    try:
-        ival = int(val)
-        return DAYS_OF_WEEK_MAP.get(ival, f"DAY {ival}")
-    except (ValueError, TypeError):
-        return str(val).upper()
-
-
 def get_teacher_comprehensive_details(
     teacher_id: uuid.UUID, db: Session
 ) -> ComprehensiveTeacherDetailResponse:
@@ -55,13 +35,9 @@ def get_teacher_comprehensive_details(
 
     weekly teaching timetable, and roll-call session activity.
     """
-    # 1. Fetch Teacher & linked User
     teacher = db.get(Teacher, teacher_id)
     if not teacher:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Teacher with ID '{teacher_id}' not found",
-        )
+        raise NotFoundError(f"Teacher with ID '{teacher_id}' not found")
 
     user = db.get(User, teacher.user_id) if teacher.user_id else None
 

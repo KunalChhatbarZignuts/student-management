@@ -10,12 +10,10 @@ import datetime as dt
 import logging
 import os
 import uuid
-from typing import Any
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.students.models import Student
-from app.modules.examinations.models import ExaminationSchedule, Examination
+from app.modules.examinations.models import ExaminationSchedule
 from app.modules.academics.classroom_models import Subject
 from app.modules.ai.assistant.schemas import (
     MorningBriefingResponse,
@@ -23,7 +21,8 @@ from app.modules.ai.assistant.schemas import (
     CareerPathwayItem,
     CareerDiscoveryResponse,
 )
-from app.modules.academics import timetable_service, calendar_service
+from app.modules.academics import calendar_service
+from app.modules.timetable import service as timetable_service
 from app.modules.fees import service as fee_service
 
 logger = logging.getLogger(__name__)

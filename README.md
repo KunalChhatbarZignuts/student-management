@@ -1,6 +1,8 @@
-# Student Management System — Platform Architecture & Backend API
+# Student Management System — Modular Monolith Architecture & Backend API
 
-Production-grade **FastAPI** backend for a comprehensive Student Management System built on a **Domain-Driven Modular Monolith** architecture. Features JWT authentication, role-based access control (RBAC), academic structure & timetables, roll-call attendance, student leave approvals, parent-child linking, enterprise fees & Razorpay POS payments, Digital School Diary, real-time WebRTC Online Classrooms, Conversational AI Student Assistant with `pgvector` RAG, and an AI Personalized Learning Engine.
+Production-grade **FastAPI** backend for a comprehensive Student Management System built on a **Modular Monolith** architecture with **Feature-Based Organization**, **Layered Architecture**, and clean separation of infrastructure, domain services, repositories, and external integration adapters.
+
+Features JWT authentication, role-based access control (RBAC), academic structure & timetables, roll-call attendance, student leave approvals, parent-child linking, enterprise fees & Razorpay POS payments, Digital School Diary, real-time WebRTC Online Classrooms, Conversational AI Student Assistant with `pgvector` RAG, and an AI Personalized Learning Engine.
 
 ---
 
@@ -24,7 +26,7 @@ Production-grade **FastAPI** backend for a comprehensive Student Management Syst
 | **razorpay** | `2.0.1` | Fee payment gateway API & webhooks |
 | **reportlab** | `5.1.0` | Dynamic PDF fee receipt & report card generation |
 | **email-validator** | `2.3.0` | RFC-compliant email address validation |
-| **pytest** | `9.2.0` | Test runner (127 passed tests) |
+| **pytest** | `9.2.0` | Test runner (`tests/{unit,integration,api}/`) |
 | **pytest-asyncio** | `1.4.1` | Async test fixtures & execution |
 | **pytest-cov** | `7.1.0` | Code coverage reporting |
 | **httpx** | `0.28.1` | Async HTTP client for test clients |
@@ -45,216 +47,255 @@ Users can **never** self-select their role. Roles are assigned strictly by the s
 
 ---
 
-## Domain-Driven Project Architecture
+## Architecture Overview & Modular Monolith Structure
 
-The backend is structured into cohesive, self-contained business domain modules under `app/modules/`:
+The backend enforces strict **Feature-Based Organization** under `app/modules/` paired with independent infrastructure layers (`app/core/`, `app/database/`, `app/shared/`, `app/integrations/`):
 
 ```text
 student-management/
 ├── app/
-│   ├── main.py                         # FastAPI app entrypoint, CORS, GZip, rate limiter, module router inclusion
-│   ├── core/                           # Cross-cutting system infrastructure
-│   │   ├── config.py                   # Pydantic v2 BaseSettings loaded from .env
-│   │   ├── security.py                 # Argon2id hashing, PyJWT encoding/decoding, dummy fallback
-│   │   ├── deps.py                     # get_current_user, require_roles, get_client_ip, get_db
-│   │   ├── rate_limit.py               # slowapi Limiter instance & 429 response handler
-│   │   └── email.py                    # Console / SMTP / Mailtrap email backend abstraction
-│   ├── db/                             # Core database layer
-│   │   ├── base.py                     # DeclarativeBase, TimestampMixin
-│   │   └── session.py                  # PostgreSQL engine, SessionLocal, get_db with explicit rollback
-│   └── modules/                        # Domain-driven business modules (single source of truth)
-│       ├── models.py                   # Centralized model registry for SQLAlchemy & Alembic discovery
-│       ├── auth/                       # Login, tokens, users, invitations, password resets
-│       │   ├── router.py & users_router.py
-│       │   ├── models.py, refresh_token_models.py, invite_models.py, password_reset_models.py
-│       │   ├── schemas.py, user_schemas.py, admin_schemas.py
-│       │   └── service.py
-│       ├── students/                   # Student profiles, admissions inquiry/conversion, parent links
-│       │   ├── router.py, admin_router.py, admissions_router.py, parents_router.py
-│       │   ├── models.py, admission_models.py, parent_models.py
-│       │   ├── schemas.py, detail_schemas.py, admission_schemas.py, parent_schemas.py
-│       │   └── service.py, admission_service.py
+│   ├── main.py                         # FastAPI app entrypoint, middleware, exception handlers, 14 domain routers
+│   ├── config.py                       # Centralized Pydantic v2 Settings loaded from .env
+│   ├── dependencies.py                 # Cross-module FastAPI Depends() providers (auth, roles, current profiles)
+│   │
+│   ├── core/                           # Pure infrastructure (zero imports from app.modules)
+│   │   ├── constants.py                # UserRole, UserStatus, security constants
+│   │   ├── exceptions.py               # DomainException hierarchy & FastAPI HTTP mapping handlers
+│   │   ├── logging.py                  # Structured application logging setup
+│   │   ├── middleware.py               # SecurityHeadersMiddleware, CORS, GZip registration
+│   │   ├── rate_limit.py               # slowapi Limiter instance & 429 handler
+│   │   └── security.py                 # Argon2id hashing, password validation, PyJWT encode/decode
+│   │
+│   ├── database/                       # Database engine, sessions, and transaction boundaries
+│   │   ├── base.py                     # Declarative Base and TimestampMixin
+│   │   ├── session.py                  # SQLAlchemy engine, SessionLocal, get_db()
+│   │   └── transaction.py              # UnitOfWork and transactional() context manager
+│   │
+│   ├── shared/                         # Reusable domain-agnostic utilities
+│   │   ├── pagination.py               # Page[T] wrapper and paginate_query()
+│   │   ├── response.py                 # MessageResponse, StatusResponse
+│   │   └── validators.py               # Shared currency rounding, email normalization, UUID & day helpers
+│   │
+│   ├── integrations/                   # External provider Adapters (isolated from domain modules)
+│   │   ├── ai/                         # HuggingFaceAdapter / hf_provider (LLM & embeddings)
+│   │   ├── email/                      # EmailBackend strategy (Console / SMTP / Mailtrap factory)
+│   │   ├── payment/                    # RazorpayAdapter / razorpay_service
+│   │   ├── pdf/                        # ReportLab fee receipt & report card PDF generators
+│   │   └── video/                      # LiveKitAdapter / create_livekit_jwt WebRTC token builder
+│   │
+│   ├── cli/
+│   │   └── provision_super_admin.py    # Initial Super Admin provisioning CLI
+│   │
+│   └── modules/                        # 14 Cohesive Business Domain Modules
+│       ├── models.py                   # Centralized ORM model registry for SQLAlchemy & Alembic metadata
+│       ├── auth/                       # Login, refresh token family rotation, invitations, password resets
+│       ├── users/                      # User directory, admin & staff management
+│       ├── students/                   # Student profiles, enrollments, admissions inquiry/conversion
+│       ├── parents/                    # Guardian profiles, parent-child linking, Parent Portal workflows
 │       ├── teachers/                   # Staff directory, subject qualifications, section allocations
-│       │   ├── router.py, admin_router.py, classes_router.py, sections_router.py, subjects_router.py
-│       │   ├── models.py
-│       │   ├── schemas.py, detail_schemas.py, subject_schemas.py, ext_schemas.py
-│       │   └── detail_service.py, subject_service.py, assignment_service.py
-│       ├── academics/                  # Grades, sections, enrollments, timetables, calendar, rollover
-│       │   ├── classes_router.py, grades_router.py, sections_router.py, enrollments_router.py...
-│       │   ├── structure_models.py, models.py, classroom_models.py, calendar_models.py
-│       │   ├── schemas.py, grade_section_schemas.py, timetable_schemas.py, calendar_schemas.py...
-│       │   └── grade_service.py, section_service.py, enrollment_service.py, timetable_service.py...
-│       ├── attendance/                 # Daily attendance, absence notifications, leaves workflow
-│       │   ├── admin_router.py, teacher_router.py, absence_notifications_router.py, leaves_router.py
-│       │   ├── models.py, leave_models.py
-│       │   ├── schemas.py, absence_notification_schemas.py, leave_schemas.py
-│       │   └── service.py, absence_notification_service.py, leave_service.py
-│       ├── examinations/               # Exam series, schedules, marks grading, PDF report cards
-│       │   ├── router.py
-│       │   ├── models.py
-│       │   ├── schemas.py
-│       │   └── service.py, report_card_generator.py
-│       ├── fees/                       # Fee structures, student invoices, concessions, POS counter, Razorpay
-│       │   ├── router.py, pos_router.py
-│       │   ├── models.py
-│       │   ├── schemas.py, pos_schemas.py
-│       │   └── service.py, pos_service.py, receipt_generator.py, razorpay_service.py
-│       ├── diary/                      # Digital School Diary entries, signatures, 1-on-1 discussions
-│       │   ├── router.py
-│       │   ├── models.py
-│       │   ├── schemas.py
-│       │   └── service.py
-│       ├── online_classroom/           # Live video classes, LiveKit tokens, real-time WebSocket hub
-│       │   ├── router.py
-│       │   ├── models.py
-│       │   ├── schemas.py
-│       │   └── service.py, ws_manager.py, livekit_service.py
-│       ├── ai/                         # Conversational AI Assistant & Personalized Learning
-│       │   ├── assistant/              # HuggingFace Qwen 2.5 chatbot, database tools, pgvector RAG
-│       │   │   ├── router.py, models.py, knowledge_models.py, schemas.py
-│       │   │   └── service.py, tools.py, hf_provider.py, rag_service.py, interactive_service.py...
-│       │   └── learning/               # Topic progression, constraint study planner, routines, quizzes
-│       │       ├── router.py, models.py, schemas.py, service.py, academic_service.py...
-│       │       └── engines/            # performance_engine, study_planner_engine, practice_quiz_service...
-│       └── audit/                      # Administrative audit trail & sequential ID counter generation
-│           ├── router.py, models.py, counter_models.py, service.py, id_generator.py
-├── frontend/
-│   ├── admin-frontend/                 # Admin & Teacher Portal (Next.js 14, MUI v6, DataGrid, Pickers)
-│   └── student-portal/                 # Student & Parent Portal (Next.js 14, MUI v6, AI Assistant, Diary)
-├── alembic/                            # Database migrations (PostgreSQL DDL)
-├── tests/                              # Automated pytest suite (127 tests, 100% green)
+│       ├── academics/                  # Academic years, grades, sections, enrollments, calendar, year rollover
+│       ├── timetable/                  # Shifts, bell periods, clash-free schedules, teacher substitutions
+│       ├── attendance/                 # Daily roll-call attendance, absence notifications, leave workflow
+│       ├── examinations/               # Exam series, schedules, marks grading, report card generation
+│       ├── fees/                       # Fee structures, student assignments, concessions, Razorpay & POS
+│       ├── diary/                      # Digital School Diary entries, parent acknowledgements, 1-on-1 chat
+│       ├── online_classroom/           # Live video classes, LiveKit tokens, WebSocket whiteboard & chat (`ws_handler.py`)
+│       ├── ai/                         # Conversational AI Assistant (RAG) + Personalized Learning Engine
+│       └── audit/                      # Immutable audit logs & sequential business ID counters
+├── alembic/                            # Database schema migrations (PostgreSQL DDL)
+├── scripts/                            # Benchmarking and production health verification scripts
+├── tests/                              # Organized automated pytest suite (150 tests)
+│   ├── unit/                           # Adapter, RAG, email strategy, and dual-intelligence unit tests
+│   ├── integration/                    # DB concurrency/transaction & readiness integration tests
+│   └── api/                            # FastAPI TestClient end-to-end API route tests
+├── frontend/                           # Next.js portals (admin-frontend & student-portal)
 ├── .env.example
+├── pytest.ini
 ├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## Core Feature Modules & API Reference
+## Module Responsibilities & Layer Boundaries
 
-### 1. Authentication & Security (`/api/v1/auth`)
-- **Multi-Identifier Login:** Supports email, `student_code` (e.g., `STU-2026-0001`), or `employee_code`.
-- **Timing-Safe Verification:** Executes precomputed dummy argon2 hash verification on unknown identifiers to defeat user enumeration timing attacks.
-- **Brute-Force Lockout:** Account locks for 15 minutes after 5 consecutive failed attempts; throttled via `slowapi`.
-- **Refresh Token Rotation:** Issued via `httpOnly`, `SameSite=Strict`, `secure` cookies with token family reuse detection.
+Each module under `app/modules/<domain>/` follows a clean layered structure adapted to module complexity:
 
-### 2. Digital School Diary (`/api/v1/diary`)
-- **Teacher Composer:** Post 12 remark categories (Homework, Behaviour, Academic, Attendance, Notice, etc.) with attachments and past/future entry dates.
-- **Targeted Audiences:** Granular distribution (`WHOLE_SECTION`, `STUDENTS_ONLY`, `PARENT_ONLY`, or specific students).
-- **Student Read Receipts & Parent Signatures:** Timestamp-audited 1-click digital signatures confirming review.
-- **Parent-Teacher Discussions:** Contextual 1-on-1 inquiry threads per diary entry with resolution lifecycle.
+| Layer / File | Responsibility | Rules Enforced |
+| :--- | :--- | :--- |
+| `router.py` (`*_router.py`) | HTTP routes (`APIRouter`), query/path/body parsing, auth `Depends()`, response formatting | **Zero** business logic, **zero** raw SQLAlchemy queries, **zero** `HTTPException` throws for domain rules |
+| `schemas.py` | Pydantic v2 request validation and response serialization models | **Zero** database session imports or side effects |
+| `models.py` (`*_models.py`) | SQLAlchemy 2.0 `Mapped` ORM entities inheriting `app.database.base.Base` | Registered in `app/modules/models.py`; no standalone `SessionLocal()` inside ORM properties |
+| `repository.py` | Encapsulated SQLAlchemy queries, eager loading (`joinedload`/`selectinload`), persistence helpers | Owns DB read/write queries; free of HTTP or business workflow orchestration |
+| `service.py` (`*_service.py`) | Domain business rules, workflow coordination, cross-repository orchestration | **Zero** `fastapi.HTTPException`; raises semantic subclasses of `DomainException` |
+| `app/dependencies.py` | Shared cross-module FastAPI dependencies (`get_db`, `get_current_user`, `require_roles`, `get_current_student`, `get_current_teacher`, `get_current_parent`) | Single dependency entry point avoiding cross-module circular router dependencies |
 
-### 3. Online Classroom & Real-Time WebRTC (`/api/v1/online-classes`)
-- **LiveKit Video Conferencing:** WebRTC SFU integration providing high-definition video, audio, and screen sharing.
-- **Real-Time Interactive Hub:** WebSocket channel (`/feed/ws` and `/ws/{id}`) managing whiteboard broadcast, participant presence, hand raising, and in-class chat.
-- **Role-Based Controls:** Teacher host controls (mic/cam toggles, student mute, kick), student pre-join green room, and admin view-only observer mode.
+---
 
-### 4. AI Student Assistant & Knowledge Base (`/api/v1/student/assistant`)
-- **General & Academic Conversational AI:** Powered by Hugging Face (`Qwen/Qwen2.5-7B-Instruct`) with streaming Server-Sent Events (SSE).
-- **10 Database Scoped Tools:** Live grounded answers for timetables, attendance, published marks, fee invoices, leaves, and class curriculum.
-- **pgvector Semantic RAG:** PostgreSQL vector cosine similarity search over chunked school handbooks, fee policies, and codes of conduct.
-- **Interactive Tools:** Audio transcription, voice tutor readouts, 3-round AI debate partner, and SVG concept map visualizer.
+## Request Lifecycle
 
-### 5. AI Personalized Learning Engine (`/api/v1/learning`)
-- **Exam Performance Analytics:** Automatic subject strength and weakness discovery from verified official exam marks.
-- **Topic Mastery Hierarchy:** 6-stage topic progression model (`RECOMMENDED` $\to$ `IN_PROGRESS` $\to$ `MASTERED`).
-- **Constraint-Based Study Planner:** 14-day upcoming exam horizon lookahead generating personalized daily routines.
-- **Focus Timer & Checklist:** Server-synced Pomodoro focus session tracking with persistent mistake bank logging.
+1. **Ingress & Middleware (`app/core/middleware.py`)**: Incoming HTTP requests traverse `SecurityHeadersMiddleware`, `GZipMiddleware`, `CORSMiddleware`, and `slowapi` rate-limit protection (`app/main.py`).
+2. **Authentication & Authorization (`app/dependencies.py`)**: `Depends(get_current_user)`, `Depends(require_roles(...))`, or `Depends(require_admin_permission(...))` decodes JWT claims via `app.core.security.decode_token`, validates user lock/active status, and resolves domain profiles (`Teacher`, `Student`, `Parent`).
+3. **Router Dispatch (`app/modules/*/router.py`)**: Pydantic v2 validates the request body and query parameters and delegates directly to the module's service layer.
+4. **Service Execution (`app/modules/*/service.py`)**: Executes business rules, validates permissions/state transitions, coordinates cross-module service calls or external adapters (`app/integrations/`), and reads/persists entities via `repository.py`.
+5. **Domain Exception Translation (`app/core/exceptions.py`)**: Any `DomainException` (`BadRequestError`, `UnauthorizedError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `ValidationError`, `BadGatewayError`, `ServiceUnavailableError`, `InternalServerError`) is intercepted globally by `domain_exception_handler` and serialized to JSON `{"detail": "..."}` with the matching HTTP status code and headers.
+6. **Session Finalization (`app/database/session.py`)**: `get_db()` yields a scoped SQLAlchemy session, rolls back automatically on any unhandled exception, and closes safely in `finally`.
 
-### 6. Student Leave Application Workflow (`/api/v1/leaves`)
-- **Student & Parent Submission:** Students or parents apply for leave with date ranges and justification.
-- **Dynamic Class Teacher Routing:** Automatically resolves the assigned Class Teacher for approval or rejection.
-- **Roll-Call Integration:** Approved leaves automatically mark student rosters as `EXCUSED` during attendance roll-call.
+---
 
-### 7. Fees, POS Counter & Online Payments (`/api/v1/fees`)
-- **Enterprise Fee Structures:** Component-based fee heads, term installments, custom concessions, and adjustments.
-- **Razorpay Online Payments:** Webhook-driven payment processing with HMAC signature verification.
-- **In-Person POS Terminal:** Point of Sale counter fee collection with cash/card payment receipt generation.
+## Dependency Flow
 
-### 8. Academic Structure, Timetables & Roll-Call Attendance
-- **Structure:** Normalized hierarchy (`AcademicYear` $\to$ `Grade` $\to$ `Section`).
-- **Conflict-Free Timetables:** Conflict detection preventing teacher or classroom double-booking; teacher substitution finder.
-- **Roll-Call Attendance:** Class teachers submit student presence statuses (`PRESENT`, `ABSENT`, `LATE`, `EXCUSED`) with automated absence alerts.
+Allowed import directions are strictly one-way (acyclic):
+
+```text
+  app/main.py  &  app/dependencies.py
+                 │
+                 ▼
+  app/modules/<domain>/{router -> service -> repository -> models}
+                 │                               │
+                 ▼                               ▼
+  app/integrations/<provider>        app/shared/ & app/database/ & app/core/
+```
+
+- **`core/`**, **`database/`**, and **`shared/`** have **zero runtime imports** from `app/modules/`.
+- **Routers** depend only on `app/dependencies.py`, `app/core/constants.py`, `schemas`, and their `service` (or WS manager).
+- **Services** never import FastAPI `HTTPException` or HTTP request/response types; domain failures use `app.core.exceptions.DomainException`.
+- **Cross-module access** goes through explicit service functions or public ORM contracts rather than reaching into another module's internal router logic.
+
+---
+
+## Database Session & Transaction Management
+
+- **Declarative Base**: All ORM models inherit from `Base` and optionally `TimestampMixin` defined in `app/database/base.py`.
+- **Model Discovery**: `app/modules/models.py` imports every ORM model across all 14 modules so `Base.metadata` and `alembic/env.py` discover the full schema deterministically.
+- **Request Session Lifecycle (`app/database/session.py`)**: `get_db()` manages per-request sessions with `expire_on_commit=False` and `pool_pre_ping=True`, calling `db.rollback()` on exceptions before closing.
+- **Multi-Repository Coordination (`app/database/transaction.py`)**: Complex multi-step workflows can coordinate flushes, commits, and automatic exception rollbacks using `UnitOfWork(db)` or `@contextmanager def transactional(db)`.
+- **Alembic Safety**: Migrations under `alembic/` preserve all existing table names, columns, indexes, constraints, and migration revision history (`alembic current`). Moving or refactoring Python modules does not alter database DDL.
+
+---
+
+## Design Patterns Used
+
+| Pattern | Where Applied | Purpose |
+| :--- | :--- | :--- |
+| **Repository Pattern** | `app/modules/*/repository.py` | Isolates SQLAlchemy queries and eager-loading strategies from domain business logic |
+| **Service Layer Pattern** | `app/modules/*/service.py` | Centralizes business rules, invariant validation, and workflow orchestration |
+| **Dependency Injection** | `app/dependencies.py` + FastAPI `Depends()` | Injects DB sessions, authenticated users, role guards, and resolved actor profiles cleanly |
+| **Unit of Work** | `app/database/transaction.py` (`UnitOfWork`, `transactional`) | Provides atomic commit/rollback transaction boundaries across multi-repository operations |
+| **Adapter Pattern** | `app/integrations/{ai,payment,video,pdf}/` | Wraps Razorpay, LiveKit, HuggingFace, and ReportLab behind domain-agnostic internal APIs |
+| **Strategy Pattern** | `app/integrations/email/service.py` (`EmailBackend`, `ConsoleEmailBackend`, `SMTPEmailBackend`) | Interchanges email delivery transport via configuration without altering auth/user callers |
+| **Factory Pattern** | `get_email_backend()`, `require_roles()`, `require_admin_permission()` | Dynamically constructs transport backends and role/permission dependencies at startup or runtime |
+
+---
+
+## Core Feature Modules & API Reference (`/api/v1`)
+
+1. **Authentication & Security (`/api/v1/auth`)**: Multi-identifier login (email, `student_code`, `employee_code`), constant-time dummy Argon2id verification against timing attacks, 15-minute brute-force lockout after 5 failures, `httpOnly`/`SameSite=Strict` cookie refresh token family rotation.
+2. **Users (`/api/v1/users`)**: User lifecycle, role assignments, active/suspended/locked status management, granular admin permissions.
+3. **Students & Admissions (`/api/v1/students`, `/api/v1/admissions`)**: Learner records, guardians, section enrollments, inquiry-to-admission conversion workflow.
+4. **Parents (`/api/v1/parents`)**: Parent profiles, parent-student verification links, child overview, attendance, marks, timetable, and fee views.
+5. **Teachers (`/api/v1/teachers`)**: Faculty directory, subject qualifications, class-teacher & subject-teacher section allocations.
+6. **Academics (`/api/v1/academics`)**: `AcademicYear -> Grade -> Section` hierarchy, enrollments, school holidays/calendar, and year rollover.
+7. **Timetable (`/api/v1/timetable`)**: Shifts, bell periods, clash detection (double-booked teacher/slot checks), published timetables, and teacher substitutions.
+8. **Attendance & Leaves (`/api/v1/attendance`, `/api/v1/leaves`)**: Roll-call submission (`PRESENT`, `ABSENT`, `LATE`, `EXCUSED`), automated absence notifications, and student/parent leave approvals.
+9. **Examinations (`/api/v1/examinations`)**: Exam series, schedules, marks entry, grade computation, and ReportLab PDF report card exports.
+10. **Fees & POS (`/api/v1/fees`)**: Fee structures, term installments, concessions, Razorpay online payment orders & HMAC webhook verification, POS counter collection, and PDF receipts.
+11. **Digital School Diary (`/api/v1/diary`)**: Targeted teacher notes/homework, student read receipts, parent signatures, and 1-on-1 teacher-parent conversation threads.
+12. **Online Classroom (`/api/v1/online-classes`)**: LiveKit WebRTC meeting tokens (Teacher/Student/Admin Observer) and WebSocket hub (`/feed/ws`, `/{class_id}/ws`) for whiteboard sync, waiting room, polls, hand raises, and chat.
+13. **AI Student Assistant & Personalized Learning (`/api/v1/student/assistant`, `/api/v1/students/me/learning-assistant`)**: HuggingFace Qwen 2.5 SSE streaming chat, 10 school database tools, `pgvector` semantic RAG, topic mastery tracking, study planners, Pomodoro focus sessions, and practice quizzes.
+14. **Audit & ID Sequences (`/api/v1/audit`)**: Immutable JSONB audit trail (`audit_logs`) and transactional sequential business ID generator.
+
+---
+
+## How to Add a New Module
+
+1. **Create the module directory**: Add `app/modules/<module_name>/` containing:
+   - `__init__.py` (export `router`)
+   - `models.py` (SQLAlchemy models inheriting `Base` and `TimestampMixin` from `app.database.base`)
+   - `schemas.py` (Pydantic v2 request/response schemas)
+   - `repository.py` (SQLAlchemy queries taking `db: Session`)
+   - `service.py` (Business logic raising subclasses of `app.core.exceptions.DomainException`)
+   - `router.py` (Thin `APIRouter` endpoints using `app.dependencies`)
+2. **Register ORM models**: Import all new SQLAlchemy model classes in `app/modules/models.py` so Alembic and SQLAlchemy metadata discover them.
+3. **Mount the router**: Import `module_name` in `app/main.py` and register `app.include_router(module_name.router, prefix="/api/v1")`.
+4. **Add database migration (if new tables/columns)**: Run `./venv/bin/alembic revision --autogenerate -m "<description>"` and inspect the migration script before applying `./venv/bin/alembic upgrade head`.
+5. **Add tests**: Place unit tests in `tests/unit/`, integration tests in `tests/integration/`, and FastAPI endpoint tests in `tests/api/`.
 
 ---
 
 ## Local Setup & Quickstart
 
 ### 1. Prerequisites
-- Python 3.12+
-- PostgreSQL 16+ running on `localhost:5432` with `pgvector` extension
+- Python `3.12+`
+- PostgreSQL `16+` running on `localhost:5432` with `pgvector` extension
 
 ### 2. Database Setup
 ```bash
-# Create local development database
 psql -U postgres -h localhost -c "CREATE DATABASE student_mgmt;"
-
-# Enable pgvector extension inside the database
 psql -U postgres -h localhost -d student_mgmt -c "CREATE EXTENSION IF NOT EXISTS vector;"
 ```
 
 ### 3. Virtual Environment & Dependencies
 ```bash
-# Create and activate virtual environment
 python3 -m venv venv
 source venv/bin/activate
-
-# Install dependencies
 pip install -r requirements.txt
 ```
 
 ### 4. Environment Configuration
 ```bash
 cp .env.example .env
-# Configure .env with your local database URL and secrets:
-# DATABASE_URL=postgresql+psycopg://postgres:password@localhost:5432/student_mgmt
-# JWT_SECRET=your-secure-random-secret
-# HUGGINGFACE_API_TOKEN=your-token-if-using-ai
+# Configure DATABASE_URL, JWT_SECRET, EMAIL_*, RAZORPAY_*, LIVEKIT_*, HUGGINGFACE_API_TOKEN
 ```
 
 ### 5. Run Database Migrations
 ```bash
-alembic upgrade head
+./venv/bin/alembic upgrade head
 ```
 
 ### 6. Provision Initial Super Admin
 ```bash
-PYTHONPATH=. python app/cli/provision_super_admin.py
+PYTHONPATH=. ./venv/bin/python app/cli/provision_super_admin.py
 ```
-> Reads credentials from `.env` (`SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD`). Enforces strong password rules and sets `must_change_password=True`.
 
 ### 7. Start the Backend Server
 ```bash
-uvicorn app.main:app --reload --port 8000
+./venv/bin/uvicorn app.main:app --reload --port 8000
 ```
-- **Interactive Swagger UI:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-- **Interactive ReDoc:** [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
-- **Health Check Endpoint:** [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
+- **Swagger UI:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- **ReDoc:** [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
+- **Health Check:** [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 
 ---
 
-## Automated Test Suite
+## Testing Instructions
 
-Run the full automated test suite with pytest:
+`pytest.ini` configures `pythonpath = .` so tests run directly from the project root without extra environment variables:
+
 ```bash
-PYTHONPATH=. ./venv/bin/pytest -q
-```
+# Run full suite (unit + integration + api)
+./venv/bin/pytest tests/ -q
 
-**Current Baseline Status:**
-- **127 / 127 Passed (100% Green)**
-- Test suites cover: Authentication & token families, domain modules, AI Student Assistant & tools, Hugging Face streaming, pgvector RAG semantic search, Digital School Diary, Online Classroom WebRTC lifecycle, study planner engines, and transactional email.
+# Run by layer
+./venv/bin/pytest tests/unit -q
+./venv/bin/pytest tests/integration -q
+./venv/bin/pytest tests/api -q
+
+# Run with coverage
+./venv/bin/pytest tests/ --cov=app --cov-report=term-missing
+```
 
 ---
 
 ## Security & Architecture Checklist
 
-- [x] **Domain-Driven Modular Monolith:** Business capabilities cleanly separated into self-contained `app/modules/` domains.
+- [x] **Modular Monolith Boundaries:** 14 self-contained domain modules under `app/modules/` with clean unidirectional dependencies.
+- [x] **Layered Separation:** Thin routers (`HTTP` only), centralized services (`DomainException` only), and dedicated repositories (SQLAlchemy queries).
 - [x] **Argon2id Password Hashing:** Salted, memory-hard hashing with constant-time dummy verification.
 - [x] **No Plaintext Sensitive Tokens:** Invites, refresh tokens, and password reset tokens stored strictly as SHA-256 hashes.
 - [x] **Token Family Reuse Detection:** Intercepts stolen token reuse and immediately invalidates all active sessions in the family.
 - [x] **Cookie Hardening:** `httpOnly=True`, `SameSite=Strict`, with `secure` toggle for production HTTPS.
-- [x] **Transaction Safety:** Explicit `db.rollback()` on exception inside the `get_db()` dependency prevents transaction leaks.
+- [x] **Transaction Safety:** Explicit `db.rollback()` inside `get_db()` plus `UnitOfWork` / `transactional()` for multi-repository commits.
 - [x] **N+1 Query Prevention:** Queries use `selectinload` and `joinedload` for single-query relationship retrieval.
-- [x] **Context-Derived RBAC:** Class Teacher authorization resolves dynamically from database assignments; client cannot tamper with teacher IDs.
-- [x] **Rate Limiting:** `slowapi` sliding-window brute-force defenses on auth and public endpoints.
+- [x] **Context-Derived RBAC:** Class Teacher authorization resolves dynamically from database assignments.
 - [x] **Comprehensive Audit Trail:** Immutable JSONB operational logging in PostgreSQL (`audit_logs`, `attendance_audit_history`).

@@ -1,13 +1,14 @@
 import uuid
 from datetime import date
-from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.constants import UserRole, UserStatus
+from app.core.exceptions import BadRequestError, NotFoundError
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
 from app.modules.academics.classroom_models import TeacherAssignment
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.modules.users.models import User
 from app.modules.academics.grade_section_schemas import (
     TeacherAssignmentItem,
     TeacherMySectionsResponse,
@@ -26,9 +27,9 @@ def assign_class_teacher(
     # 1. Verify section exists and is active
     section = db.get(Section, section_id)
     if not section:
-        raise HTTPException(status_code=404, detail="Section not found")
+        raise NotFoundError("Section not found")
     if section.status != "active":
-        raise HTTPException(status_code=400, detail="Cannot assign teacher to an inactive section")
+        raise BadRequestError("Cannot assign teacher to an inactive section")
 
     # 2. Verify teacher exists, has role TEACHER, and is ACTIVE
     teacher = db.get(Teacher, teacher_id)
@@ -37,23 +38,17 @@ def assign_class_teacher(
             select(Teacher).where(Teacher.user_id == teacher_id)
         ).scalar_one_or_none()
     if not teacher:
-        raise HTTPException(status_code=404, detail="Teacher not found")
+        raise NotFoundError("Teacher not found")
 
     teacher_user = db.get(User, teacher.user_id)
     if not teacher_user:
-        raise HTTPException(status_code=404, detail="Teacher user account not found")
+        raise NotFoundError("Teacher user account not found")
 
     if teacher_user.role != UserRole.TEACHER.value:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"User is not a teacher (role: {teacher_user.role})",
-        )
+        raise BadRequestError(f"User is not a teacher (role: {teacher_user.role})")
 
     if teacher_user.status != UserStatus.ACTIVE.value:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot assign an inactive teacher",
-        )
+        raise BadRequestError("Cannot assign an inactive teacher")
 
     year = db.get(AcademicYear, section.academic_year_id)
     year_name = year.name if year else "2026-2027"
@@ -118,7 +113,7 @@ def remove_class_teacher(
 ) -> dict[str, str]:
     section = db.get(Section, section_id)
     if not section:
-        raise HTTPException(status_code=404, detail="Section not found")
+        raise NotFoundError("Section not found")
 
     current_active = db.execute(
         select(TeacherAssignment).where(
@@ -129,7 +124,7 @@ def remove_class_teacher(
     ).scalars().first()
 
     if not current_active:
-        raise HTTPException(status_code=404, detail="No active class teacher assigned to this section")
+        raise NotFoundError("No active class teacher assigned to this section")
 
     current_active.is_active = False
     current_active.end_date = date.today()
@@ -169,7 +164,7 @@ def get_section_teacher(section_id: uuid.UUID, db: Session) -> TeacherAssignment
 def get_teacher_assigned_sections(teacher_id: uuid.UUID, db: Session) -> TeacherMySectionsResponse:
     teacher = db.get(Teacher, teacher_id)
     if not teacher:
-        raise HTTPException(status_code=404, detail="Teacher not found")
+        raise NotFoundError("Teacher not found")
 
     # 1. Sections where teacher is Class Teacher
     class_teacher_assignments = db.execute(

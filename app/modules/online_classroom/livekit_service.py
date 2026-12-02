@@ -1,42 +1,19 @@
-import json
+"""LiveKit meeting token generation service delegating JWT signing to the video integration adapter."""
+
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
 
-from livekit import api
-
-from app.core.config import settings
+from app.config import settings
+from app.integrations.video import create_livekit_jwt
+from app.modules.online_classroom.schemas import MeetingTokenResponse
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User
-from app.modules.online_classroom.schemas import MeetingTokenResponse
+from app.modules.users.models import User
 
 logger = logging.getLogger(__name__)
 
 
 class LiveKitTokenService:
-    @staticmethod
-    def _create_token(
-        identity: str,
-        name: str,
-        room: str,
-        grants: api.VideoGrants,
-        metadata: dict,
-        ttl_minutes: int,
-    ) -> tuple[str, datetime]:
-        now = datetime.now(timezone.utc)
-        expires_at = now + timedelta(minutes=ttl_minutes)
-
-        token = (
-            api.AccessToken(settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET)
-            .with_identity(identity)
-            .with_name(name)
-            .with_metadata(json.dumps(metadata))
-            .with_grants(grants)
-            .with_ttl(timedelta(minutes=ttl_minutes))
-        )
-        return token.to_jwt(), expires_at
-
     @staticmethod
     def generate_teacher_token(
         class_id: uuid.UUID,
@@ -48,26 +25,20 @@ class LiveKitTokenService:
         identity = str(user.id)
         name = f"{teacher.first_name} {teacher.last_name}"
         ttl = max(60, duration_minutes + 60)
-
-        grants = api.VideoGrants(
-            room=room_name,
-            room_join=True,
-            can_publish=True,
-            can_subscribe=True,
-            can_publish_data=True,
-            room_admin=True,
-        )
         metadata = {
             "role": "TEACHER",
             "class_id": str(class_id),
             "teacher_id": str(teacher.id),
         }
 
-        jwt_token, expires_at = LiveKitTokenService._create_token(
+        jwt_token, expires_at = create_livekit_jwt(
             identity=identity,
             name=name,
             room=room_name,
-            grants=grants,
+            can_publish=True,
+            can_subscribe=True,
+            can_publish_data=True,
+            room_admin=True,
             metadata=metadata,
             ttl_minutes=ttl,
         )
@@ -97,15 +68,6 @@ class LiveKitTokenService:
         identity = str(user.id)
         name = f"{student.first_name} {student.last_name}"
         ttl = max(60, duration_minutes + 60)
-
-        grants = api.VideoGrants(
-            room=room_name,
-            room_join=True,
-            can_publish=False,  # Viewers subscribe only; media broadcast handled by host teacher
-            can_subscribe=True,
-            can_publish_data=allow_chat,
-            room_admin=False,
-        )
         metadata = {
             "role": "STUDENT_VIEWER",
             "class_id": str(class_id),
@@ -116,11 +78,14 @@ class LiveKitTokenService:
             "allow_chat": allow_chat,
         }
 
-        jwt_token, expires_at = LiveKitTokenService._create_token(
+        jwt_token, expires_at = create_livekit_jwt(
             identity=identity,
             name=name,
             room=room_name,
-            grants=grants,
+            can_publish=False,
+            can_subscribe=True,
+            can_publish_data=allow_chat,
+            room_admin=False,
             metadata=metadata,
             ttl_minutes=ttl,
         )
@@ -146,26 +111,20 @@ class LiveKitTokenService:
         identity = str(user.id)
         name = "Administrator (Observer)"
         ttl = max(60, duration_minutes + 60)
-
-        grants = api.VideoGrants(
-            room=room_name,
-            room_join=True,
-            can_publish=False,
-            can_subscribe=True,
-            can_publish_data=False,
-            room_admin=False,
-        )
         metadata = {
             "role": "ADMIN_OBSERVER",
             "class_id": str(class_id),
             "user_id": str(user.id),
         }
 
-        jwt_token, expires_at = LiveKitTokenService._create_token(
+        jwt_token, expires_at = create_livekit_jwt(
             identity=identity,
             name=name,
             room=room_name,
-            grants=grants,
+            can_publish=False,
+            can_subscribe=True,
+            can_publish_data=False,
+            room_admin=False,
             metadata=metadata,
             ttl_minutes=ttl,
         )

@@ -1,11 +1,23 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import settings
+from app.core.constants import UserRole, UserStatus
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.core.security import generate_secure_token, hash_password, hash_token
+from app.integrations.email import send_invite_email
+from app.modules.academics.schemas import (
+    AttendanceRecordRead,
+    AttendanceSummaryResponse,
+    FeeInvoiceRead,
+    StudentMarkRead,
+)
 from app.modules.academics.structure_models import (
+    AcademicYear,
+    Grade,
     Period,
     Section,
     StudentEnrollment,
@@ -13,19 +25,30 @@ from app.modules.academics.structure_models import (
     Timetable,
     TimetableEntry,
 )
+from app.modules.audit.id_generator import generate_enrollment_number, generate_student_code
+from app.modules.audit.service import log_action
+from app.modules.auth import service as auth_service
 from app.modules.students.admission_models import Admission
 from app.modules.attendance.models import AttendanceRecord
 from app.modules.academics.classroom_models import Subject, TeacherAssignment
-from app.modules.fees.models import (
-    FeeInstallment,
-    FeePayment,
-    StudentFeeAssignment,
-)
+from app.modules.fees.models import FeePayment, StudentFeeAssignment
 from app.modules.attendance.leave_models import StudentLeaveApplication
-from app.modules.students.parent_models import Parent, ParentStudentLink
+from app.modules.parents.models import Parent, ParentStudentLink
 from app.modules.students.models import Student
+from app.modules.students.repository import StudentRepository
+from app.modules.students.schemas import (
+    PaginatedStudentsResponse,
+    StudentCreate,
+    StudentCreateResponse,
+    StudentDeleteResponse,
+    StudentDetailResponse,
+    StudentResponse,
+    StudentUpdatePayload,
+)
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User
+from app.modules.users import service as users_service
+from app.modules.users.models import User
+from app.shared.validators import format_day_of_week
 from app.modules.students.detail_schemas import (
     ComprehensiveStudentDetailResponse,
     StudentAcademicDetails,
@@ -45,27 +68,6 @@ from app.modules.students.detail_schemas import (
 )
 
 
-DAYS_OF_WEEK_MAP = {
-    1: "MONDAY",
-    2: "TUESDAY",
-    3: "WEDNESDAY",
-    4: "THURSDAY",
-    5: "FRIDAY",
-    6: "SATURDAY",
-    7: "SUNDAY",
-}
-
-
-def format_day_of_week(val: int | str) -> str:
-    if isinstance(val, int):
-        return DAYS_OF_WEEK_MAP.get(val, f"DAY {val}")
-    try:
-        ival = int(val)
-        return DAYS_OF_WEEK_MAP.get(ival, f"DAY {ival}")
-    except (ValueError, TypeError):
-        return str(val).upper()
-
-
 def get_student_comprehensive_details(
     student_id: uuid.UUID, db: Session
 ) -> ComprehensiveStudentDetailResponse:
@@ -74,12 +76,9 @@ def get_student_comprehensive_details(
     and timetable records for a student into a single unified response.
     """
     # 1. Fetch Student and linked User
-    student = db.get(Student, student_id)
+    student = StudentRepository.get_by_id(db, student_id)
     if not student:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Student with ID '{student_id}' not found",
-        )
+        raise NotFoundError(f"Student with ID '{student_id}' not found")
 
     user = db.get(User, student.user_id) if student.user_id else None
 
@@ -548,3 +547,563 @@ def get_student_comprehensive_details(
         timetable=timetable_slots,
     )
 
+
+
+# ==========================================
+# Student Portal & Admin Service Workflows
+# ==========================================
+
+def get_student_for_user(db: Session, user_id: uuid.UUID) -> Student:
+    student = StudentRepository.get_by_user_id(db, user_id)
+    if not student:
+        raise NotFoundError("Student profile record not found")
+    return student
+
+
+def get_student_portal_profile(db: Session, user: User) -> StudentDetailResponse:
+    student = get_student_for_user(db, user.id)
+    cur_year, cur_grade, cur_sec, teacher_name = StudentRepository.get_active_enrollment_context(db, student)
+    return StudentDetailResponse(
+        id=student.id,
+        student_code=student.student_code,
+        enrollment_number=student.enrollment_number,
+        user_id=student.user_id,
+        first_name=student.first_name,
+        last_name=student.last_name,
+        dob=student.dob,
+        class_name=student.class_name,
+        section=student.section,
+        department=student.department,
+        admission_date=student.admission_date,
+        guardian_name=student.guardian_name,
+        guardian_phone=student.guardian_phone,
+        guardian_email=student.guardian_email,
+        status=student.status,
+        current_grade_id=student.current_grade_id,
+        current_section_id=student.current_section_id,
+        blood_group=student.blood_group,
+        allergies=student.allergies,
+        medical_conditions=student.medical_conditions,
+        emergency_contact_name=student.emergency_contact_name,
+        emergency_contact_phone=student.emergency_contact_phone,
+        authorized_pickup_info=student.authorized_pickup_info,
+        created_at=student.created_at,
+        email=user.email,
+        user_status=user.status,
+        current_academic_year=cur_year,
+        current_grade=cur_grade or student.class_name,
+        current_section=cur_sec or student.section,
+        class_teacher_name=teacher_name,
+    )
+
+
+def get_student_attendance_summary(db: Session, student_id: uuid.UUID) -> AttendanceSummaryResponse:
+    records = StudentRepository.list_attendance_records(db, student_id)
+    records_list = []
+    attended = 0
+    excused = 0
+    for r in records:
+        rec_data = AttendanceRecordRead.model_validate(r)
+        if rec_data.date is None and r.session_id and r.session:
+            rec_data.date = r.session.date
+        st_lower = r.status.lower()
+        if st_lower in ("present", "excused", "late"):
+            attended += 1
+        if st_lower == "excused":
+            excused += 1
+        records_list.append(rec_data)
+
+    total = len(records_list)
+    pct = round((attended / total * 100), 1) if total > 0 else 100.0
+    return AttendanceSummaryResponse(
+        total_classes=total,
+        attended_classes=attended,
+        percentage=pct,
+        excused_absences=excused,
+        records=records_list,
+    )
+
+
+def get_student_marks(db: Session, student_id: uuid.UUID) -> list[StudentMarkRead]:
+    rows = StudentRepository.list_exam_marks_rows(db, student_id)
+    return [
+        StudentMarkRead(
+            id=r["id"],
+            subject=r["subject"],
+            code=r["code"],
+            max_score=int(r["max_score"] or 100),
+            obtained_score=int(r["obtained_score"] or 0),
+            grade=r["grade"],
+            status=r["status"],
+            term=r["term"],
+        )
+        for r in rows
+    ]
+
+
+def get_student_fees(db: Session, student_id: uuid.UUID) -> list[FeeInvoiceRead]:
+    rows = StudentRepository.list_fee_installment_rows(db, student_id)
+    return [
+        FeeInvoiceRead(
+            id=r["id"],
+            invoice_number=r["invoice_number"],
+            description=r["description"],
+            amount=float(r["amount"] or 0.0),
+            due_date=r["due_date"],
+            status=r["status"],
+        )
+        for r in rows
+    ]
+
+
+def create_student(
+    db: Session, *, payload: StudentCreate, actor_user_id: uuid.UUID, ip: str | None
+) -> StudentCreateResponse:
+    year = db.get(AcademicYear, payload.academic_year_id)
+    if not year or year.status != "active":
+        raise BadRequestError("Academic Year not found or inactive")
+
+    grade = db.get(Grade, payload.grade_id)
+    if not grade or grade.status != "active":
+        raise BadRequestError("Grade not found or inactive")
+    if grade.academic_year_id != year.id:
+        raise BadRequestError(f"Grade '{grade.name}' does not belong to Academic Year '{year.name}'")
+
+    section = db.get(Section, payload.section_id)
+    if not section or section.status != "active":
+        raise BadRequestError("Section not found or inactive")
+    if section.grade_id != grade.id:
+        raise BadRequestError(f"Section '{section.name}' does not belong to Grade '{grade.name}'")
+
+    if users_service.get_user_by_email(db, payload.email):
+        raise ConflictError("A user with this email already exists")
+
+    adm_year = payload.admission_date.year
+    department = payload.department or "General"
+    student_code = generate_student_code(db, adm_year, department)
+    enrollment_number = generate_enrollment_number(db, adm_year)
+
+    initial_password = None
+    if payload.password and payload.password.strip():
+        initial_password = payload.password.strip()
+        user_status = UserStatus.ACTIVE.value
+        pwd_hash = hash_password(initial_password)
+    else:
+        user_status = UserStatus.INVITED.value
+        pwd_hash = None
+
+    user = User(
+        email=payload.email.lower(),
+        role=UserRole.STUDENT.value,
+        status=user_status,
+        password_hash=pwd_hash,
+    )
+    users_service.create_user_account(db, user, flush=True)
+
+    student = Student(
+        student_code=student_code,
+        enrollment_number=enrollment_number,
+        user_id=user.id,
+        first_name=payload.first_name,
+        last_name=payload.last_name,
+        dob=payload.dob,
+        class_name=grade.name,
+        section=section.name,
+        current_grade_id=grade.id,
+        current_section_id=section.id,
+        blood_group=payload.blood_group,
+        allergies=payload.allergies,
+        medical_conditions=payload.medical_conditions,
+        emergency_contact_name=payload.emergency_contact_name,
+        emergency_contact_phone=payload.emergency_contact_phone,
+        authorized_pickup_info=payload.authorized_pickup_info,
+        department=department,
+        admission_date=payload.admission_date,
+        guardian_name=payload.guardian_name,
+        guardian_phone=payload.guardian_phone,
+        guardian_email=payload.guardian_email,
+        status="active",
+    )
+    db.add(student)
+    db.flush()
+
+    next_roll = StudentRepository.get_max_roll_no(db, section.id) + 1
+    initial_enrollment = StudentEnrollment(
+        student_id=student.id,
+        grade_id=grade.id,
+        section_id=section.id,
+        academic_year_id=year.id,
+        roll_no=next_roll,
+        status="ACTIVE",
+        enrollment_date=payload.admission_date,
+        joined_on=payload.admission_date,
+    )
+    db.add(initial_enrollment)
+    db.flush()
+
+    raw_invite_token = ""
+    invite_expires_at = datetime.now(timezone.utc) + timedelta(hours=settings.INVITE_EXPIRE_HOURS)
+    if user_status == UserStatus.INVITED.value:
+        raw_invite_token = generate_secure_token()
+        auth_service.create_user_invite(
+            db,
+            user_id=user.id,
+            token_hash=hash_token(raw_invite_token),
+            expires_at=invite_expires_at,
+        )
+        send_invite_email(user.email, raw_invite_token)
+
+    db.commit()
+
+    log_action(
+        db,
+        actor_user_id=actor_user_id,
+        action="user_created",
+        entity_type="student",
+        entity_id=str(student.id),
+        metadata={
+            "student_code": student_code,
+            "enrollment_number": enrollment_number,
+            "email": user.email,
+            "grade_id": str(grade.id),
+            "section_id": str(section.id),
+        },
+        ip=ip,
+    )
+
+    st_resp = StudentResponse.model_validate(student)
+    st_resp.initial_password = initial_password
+    st_resp.login_identifier = enrollment_number
+    return StudentCreateResponse(
+        student=st_resp,
+        enrollment_number=enrollment_number,
+        user_status=user.status,
+        invite_expires_at=invite_expires_at,
+        invite_token=raw_invite_token,
+        initial_password=initial_password,
+        login_identifier=enrollment_number,
+    )
+
+
+def list_students(
+    db: Session, *, search: str | None = None, status_filter: str | None = None, skip: int = 0, limit: int = 20
+) -> PaginatedStudentsResponse:
+    students, total = StudentRepository.list_paginated(
+        db, status=status_filter, search=search, skip=skip, limit=limit
+    )
+    return PaginatedStudentsResponse(
+        items=[StudentResponse.model_validate(st) for st in students],
+        total=total,
+        skip=skip,
+        limit=limit,
+    )
+
+
+def get_student(db: Session, student_id: uuid.UUID) -> StudentResponse:
+    student = StudentRepository.get_by_id(db, student_id)
+    if not student:
+        raise NotFoundError("Student not found")
+    return StudentResponse.model_validate(student)
+
+
+def get_student_profile_admin(db: Session, student_id: uuid.UUID) -> StudentDetailResponse:
+    student = StudentRepository.get_by_id(db, student_id)
+    if not student:
+        raise NotFoundError("Student not found")
+    user = users_service.get_user_by_id(db, student.user_id)
+    cur_year, cur_grade, cur_sec, teacher_name = StudentRepository.get_active_enrollment_context(db, student)
+    return StudentDetailResponse(
+        id=student.id,
+        student_code=student.student_code,
+        enrollment_number=student.enrollment_number,
+        user_id=student.user_id,
+        first_name=student.first_name,
+        last_name=student.last_name,
+        dob=student.dob,
+        class_name=student.class_name,
+        section=student.section,
+        department=student.department,
+        admission_date=student.admission_date,
+        guardian_name=student.guardian_name,
+        guardian_phone=student.guardian_phone,
+        guardian_email=student.guardian_email,
+        status=student.status,
+        current_grade_id=student.current_grade_id,
+        current_section_id=student.current_section_id,
+        blood_group=student.blood_group,
+        allergies=student.allergies,
+        medical_conditions=student.medical_conditions,
+        emergency_contact_name=student.emergency_contact_name,
+        emergency_contact_phone=student.emergency_contact_phone,
+        authorized_pickup_info=student.authorized_pickup_info,
+        created_at=student.created_at,
+        email=user.email if user else None,
+        user_status=user.status if user else None,
+        current_academic_year=cur_year,
+        current_grade=cur_grade or student.class_name,
+        current_section=cur_sec or student.section,
+        class_teacher_name=teacher_name,
+    )
+
+
+def update_student(
+    db: Session,
+    *,
+    student_id: uuid.UUID,
+    payload: StudentUpdatePayload,
+    actor_user_id: uuid.UUID,
+    ip: str | None,
+) -> StudentDetailResponse:
+    student = StudentRepository.get_by_id(db, student_id)
+    if not student:
+        raise NotFoundError("Student not found")
+
+    str_trim = lambda v: v.strip() or None  # noqa: E731
+    if payload.first_name is not None:
+        student.first_name = payload.first_name.strip()
+    if payload.middle_name is not None:
+        student.middle_name = str_trim(payload.middle_name)
+    if payload.last_name is not None:
+        student.last_name = payload.last_name.strip()
+    if payload.dob is not None:
+        student.dob = payload.dob
+    if payload.gender is not None:
+        student.gender = payload.gender
+    if payload.phone is not None:
+        student.phone = str_trim(payload.phone)
+    if payload.alternate_phone is not None:
+        student.alternate_phone = str_trim(payload.alternate_phone)
+    if payload.department is not None:
+        student.department = payload.department.strip()
+    if payload.address is not None:
+        student.address = str_trim(payload.address)
+    if payload.city is not None:
+        student.city = str_trim(payload.city)
+    if payload.state is not None:
+        student.state = str_trim(payload.state)
+    if payload.country is not None:
+        student.country = str_trim(payload.country)
+    if payload.postal_code is not None:
+        student.postal_code = str_trim(payload.postal_code)
+    if payload.previous_school_name is not None:
+        student.previous_school_name = str_trim(payload.previous_school_name)
+    if payload.previous_school_details is not None:
+        student.previous_school_details = str_trim(payload.previous_school_details)
+    if payload.admission_date is not None:
+        student.admission_date = payload.admission_date
+    if payload.guardian_name is not None:
+        student.guardian_name = str_trim(payload.guardian_name)
+    if payload.guardian_phone is not None:
+        student.guardian_phone = str_trim(payload.guardian_phone)
+    if payload.guardian_email is not None:
+        student.guardian_email = payload.guardian_email
+    if payload.status is not None:
+        student.status = payload.status
+    if payload.blood_group is not None:
+        student.blood_group = str_trim(payload.blood_group)
+    if payload.allergies is not None:
+        student.allergies = str_trim(payload.allergies)
+    if payload.medical_conditions is not None:
+        student.medical_conditions = str_trim(payload.medical_conditions)
+    if payload.emergency_contact_name is not None:
+        student.emergency_contact_name = str_trim(payload.emergency_contact_name)
+    if payload.emergency_contact_phone is not None:
+        student.emergency_contact_phone = str_trim(payload.emergency_contact_phone)
+    if payload.authorized_pickup_info is not None:
+        student.authorized_pickup_info = str_trim(payload.authorized_pickup_info)
+
+    def _resolve_ay_id(preferred: uuid.UUID | None) -> uuid.UUID | None:
+        if preferred:
+            return preferred
+        active_ay = (
+            db.execute(select(AcademicYear).where(AcademicYear.status == "active").order_by(AcademicYear.is_current.desc()))
+            .scalars()
+            .first()
+        )
+        return active_ay.id if active_ay else None
+
+    if payload.target_section_id:
+        target_sec = db.get(Section, payload.target_section_id)
+        if not target_sec:
+            raise NotFoundError("Target section not found")
+        target_gr = db.get(Grade, target_sec.grade_id)
+        if not target_gr:
+            raise NotFoundError("Target grade not found")
+
+        target_ay_id = _resolve_ay_id(payload.target_academic_year_id or target_gr.academic_year_id)
+        if not target_ay_id:
+            raise BadRequestError("Academic year required for section enrollment")
+
+        existing_enrollment = StudentRepository.get_latest_enrollment(db, student.id)
+        if existing_enrollment:
+            existing_enrollment.section_id = target_sec.id
+            existing_enrollment.grade_id = target_gr.id
+            existing_enrollment.academic_year_id = target_ay_id
+            existing_enrollment.status = "ACTIVE"
+            existing_enrollment.left_on = None
+            existing_enrollment.reason = None
+        else:
+            db.add(
+                StudentEnrollment(
+                    student_id=student.id,
+                    grade_id=target_gr.id,
+                    section_id=target_sec.id,
+                    academic_year_id=target_ay_id,
+                    roll_no=1,
+                    status="ACTIVE",
+                    enrollment_date=student.admission_date or date.today(),
+                    joined_on=student.admission_date or date.today(),
+                )
+            )
+
+        student.current_grade_id = target_gr.id
+        student.current_section_id = target_sec.id
+        student.class_name = target_gr.name
+        student.section = target_sec.name
+
+        from app.modules.fees.service import sync_student_fee_to_grade
+
+        sync_student_fee_to_grade(
+            student_id=student.id,
+            new_grade_id=target_gr.id,
+            academic_year_id=target_ay_id,
+            actor_user_id=actor_user_id,
+            db=db,
+        )
+    elif payload.target_grade_id and payload.target_grade_id != student.current_grade_id:
+        target_gr = db.get(Grade, payload.target_grade_id)
+        if target_gr:
+            student.current_grade_id = target_gr.id
+            student.class_name = target_gr.name
+            target_ay_id = _resolve_ay_id(payload.target_academic_year_id or target_gr.academic_year_id)
+            existing_enrollment = StudentRepository.get_latest_enrollment(db, student.id)
+            if existing_enrollment:
+                existing_enrollment.grade_id = target_gr.id
+                if target_ay_id:
+                    existing_enrollment.academic_year_id = target_ay_id
+            if target_ay_id:
+                from app.modules.fees.service import sync_student_fee_to_grade
+
+                sync_student_fee_to_grade(
+                    student_id=student.id,
+                    new_grade_id=target_gr.id,
+                    academic_year_id=target_ay_id,
+                    actor_user_id=actor_user_id,
+                    db=db,
+                )
+
+    db.commit()
+    db.refresh(student)
+
+    log_action(
+        db,
+        action="student_updated",
+        entity_type="student",
+        actor_user_id=actor_user_id,
+        entity_id=str(student.id),
+        metadata={"student_id": str(student.id)},
+        ip=ip,
+    )
+    return get_student_profile_admin(db, student.id)
+
+
+def transfer_or_assign_student(
+    db: Session,
+    *,
+    student_id: uuid.UUID,
+    payload,
+    actor_user_id: uuid.UUID,
+    ip: str | None,
+):
+    from app.modules.academics import enrollment_service
+    from app.modules.academics.grade_section_schemas import StudentEnrollPayload
+    from app.modules.fees.service import sync_student_fee_to_grade
+
+    student = StudentRepository.get_by_id(db, student_id)
+    if not student:
+        raise NotFoundError("Student not found")
+
+    active_enrollment = StudentRepository.get_latest_enrollment(db, student.id, active_only=True)
+    if not active_enrollment:
+        target_sec = db.get(Section, payload.target_section_id)
+        if not target_sec:
+            raise NotFoundError("Target section not found")
+        target_gr = db.get(Grade, target_sec.grade_id)
+        if not target_gr:
+            raise NotFoundError("Target grade not found")
+
+        target_ay_id = target_gr.academic_year_id
+        if not target_ay_id:
+            active_ay = (
+                db.execute(select(AcademicYear).where(AcademicYear.status == "active").order_by(AcademicYear.is_current.desc()))
+                .scalars()
+                .first()
+            )
+            target_ay_id = active_ay.id if active_ay else None
+
+        if not target_ay_id:
+            raise BadRequestError("Academic year required for section enrollment")
+
+        enroll_payload = StudentEnrollPayload(
+            academic_year_id=target_ay_id,
+            grade_id=target_gr.id,
+            section_id=target_sec.id,
+            roll_no=None,
+            enrollment_date=payload.transfer_date,
+        )
+        res = enrollment_service.enroll_student(student_id, enroll_payload, actor_user_id, ip, db)
+        sync_student_fee_to_grade(
+            student_id=student_id,
+            new_grade_id=target_gr.id,
+            academic_year_id=target_ay_id,
+            actor_user_id=actor_user_id,
+            db=db,
+        )
+        return res
+
+    res = enrollment_service.transfer_student(student_id, payload, actor_user_id, ip, db)
+    if res and res.grade_id and res.academic_year_id:
+        sync_student_fee_to_grade(
+            student_id=student_id,
+            new_grade_id=res.grade_id,
+            academic_year_id=res.academic_year_id,
+            actor_user_id=actor_user_id,
+            db=db,
+        )
+    return res
+
+
+def delete_student(
+    db: Session, *, student_id: uuid.UUID, actor_user_id: uuid.UUID, ip: str | None
+) -> StudentDeleteResponse:
+    student = StudentRepository.get_by_id(db, student_id)
+    if not student:
+        raise NotFoundError("Student not found")
+
+    student.status = "deleted"
+    if student.user_id:
+        user = users_service.get_user_by_id(db, student.user_id)
+        if user:
+            user.status = UserStatus.DEACTIVATED.value
+            auth_service.revoke_all_user_tokens(db, user.id)
+
+    for enr in StudentRepository.list_active_enrollments(db, student.id):
+        enr.status = "INACTIVE"
+    for link in StudentRepository.list_active_parent_links(db, student.id):
+        link.status = "inactive"
+
+    log_action(
+        db,
+        actor_user_id=actor_user_id,
+        action="student_deleted",
+        entity_type="student",
+        entity_id=str(student.id),
+        ip=ip,
+    )
+    db.commit()
+
+    return StudentDeleteResponse(
+        id=student.id,
+        message=f"Student {student.first_name} {student.last_name} deleted successfully and portal access revoked",
+        status="deleted",
+    )

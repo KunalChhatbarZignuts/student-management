@@ -1,6 +1,7 @@
 from pydantic import BaseModel, EmailStr, Field
 
-from app.modules.auth.user_schemas import UserRead
+from app.modules.users.schemas import UserRead
+from app.shared.response import MessageResponse
 
 
 class TokenResponse(BaseModel):
@@ -39,5 +40,13 @@ class RefreshTokenRequest(BaseModel):
     refresh_token: str | None = None
 
 
-class MessageResponse(BaseModel):
-    message: str
+__all__ = [
+    "TokenResponse",
+    "LoginRequest",
+    "AcceptInviteRequest",
+    "ForgotPasswordRequest",
+    "ResetPasswordRequest",
+    "ChangePasswordRequest",
+    "RefreshTokenRequest",
+    "MessageResponse",
+]

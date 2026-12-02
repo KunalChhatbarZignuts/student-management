@@ -7,15 +7,12 @@ Provides interactive capabilities:
 4. Class Lecture Notes & Topic Summarizer (Curriculum & schedule grounded study notes).
 """
 
-import json
 import logging
-from typing import Any
 from sqlalchemy.orm import Session
 
 import os
 from app.modules.students.models import Student
 from app.modules.academics.structure_models import Timetable
-from app.modules.academics.classroom_models import Subject
 from app.modules.ai.assistant.schemas import (
     GrammarEvaluationResponse,
     GrammarCorrectionItem,

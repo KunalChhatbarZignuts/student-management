@@ -4,10 +4,10 @@ from typing import TYPE_CHECKING
 from sqlalchemy import ForeignKey, Index, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.database.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
-    from app.modules.auth.models import User
+    from app.modules.users.models import User
 
 
 class Teacher(TimestampMixin, Base):

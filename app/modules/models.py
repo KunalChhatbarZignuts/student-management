@@ -84,12 +84,12 @@ from app.modules.online_classroom.models import (
     OnlineMeetingSession,
     OnlineSessionAttendee,
 )
-from app.modules.students.parent_models import Parent, ParentStudentLink
+from app.modules.parents.models import Parent, ParentStudentLink
 from app.modules.auth.password_reset_models import PasswordReset
 from app.modules.auth.refresh_token_models import RefreshToken
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User
+from app.modules.users.models import User
 from app.modules.diary.models import (
     DiaryEntry,
     DiaryEntryRecipient,

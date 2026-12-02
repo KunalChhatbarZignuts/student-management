@@ -2,17 +2,17 @@ import datetime as dt
 import uuid
 from typing import Optional
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.modules.academics.structure_models import AcademicYear, Grade, Section
+from app.modules.academics.structure_models import Grade, Section
 from app.modules.attendance.models import (
     AbsenceNotificationLog,
     AttendanceRecord,
     AttendanceSession,
     AttendanceStatus,
 )
-from app.modules.students.parent_models import Parent, ParentStudentLink
+from app.modules.parents.models import Parent, ParentStudentLink
 from app.modules.students.models import Student
 from app.modules.attendance.absence_notification_schemas import (
     AbsenceNotificationLogItem,

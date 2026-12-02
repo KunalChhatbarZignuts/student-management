@@ -4,9 +4,9 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_db, require_roles
-from app.modules.academics.structure_models import AcademicYear
-from app.modules.auth.models import User, UserRole
+from app.core.constants import UserRole
+from app.dependencies import get_db, require_roles
+from app.modules.users.models import User
 from app.modules.academics.calendar_schemas import (
     DateWorkingStatusResponse,
     HolidayCategoryCreate,
@@ -31,14 +31,8 @@ teacher_or_admin = require_roles(UserRole.TEACHER.value, UserRole.ADMIN.value, U
 DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
-def _get_active_academic_year(db: Session) -> AcademicYear:
-    ay = db.query(AcademicYear).filter(AcademicYear.is_current.is_(True)).first()
-    if not ay:
-        ay = db.query(AcademicYear).order_by(AcademicYear.start_date.desc()).first()
-    if not ay:
-        from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail="No active academic year found")
-    return ay
+def _get_active_academic_year(db: Session):
+    return calendar_service.get_active_academic_year(db)
 
 
 # ==========================================

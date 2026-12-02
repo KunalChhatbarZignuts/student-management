@@ -2,8 +2,9 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_client_ip, get_db, require_roles
-from app.modules.auth.models import User, UserRole
+from app.core.constants import UserRole
+from app.dependencies import get_client_ip, get_db, require_roles
+from app.modules.users.models import User
 from app.modules.academics.grade_section_schemas import (
     AssignTeacherPayload,
     SectionCreate,
@@ -63,12 +64,7 @@ def get_section(
     db: Session = Depends(get_db),
 ):
     """Get section details with assigned class teacher and student count."""
-    from app.modules.academics.structure_models import Section
-    from fastapi import HTTPException
-    sec = db.get(Section, section_id)
-    if not sec:
-        raise HTTPException(status_code=404, detail="Section not found")
-    return section_service.get_section_response(sec, db)
+    return section_service.get_section_detail(section_id, db)
 
 
 @router.put("/admin/sections/{section_id}", response_model=SectionResponse)

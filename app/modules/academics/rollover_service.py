@@ -1,19 +1,16 @@
 import datetime as dt
 import uuid
 from decimal import Decimal
-from typing import Optional
 
-from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
+from app.core.exceptions import BadRequestError, NotFoundError
 from sqlalchemy.orm import Session, joinedload
 
 from app.modules.academics.structure_models import (
     AcademicYear,
     EnrollmentStatus,
     Grade,
-    Section,
     StudentEnrollment,
-    StudentTransferRecord,
 )
 from app.modules.fees.models import (
     FeeInstallment,
@@ -23,7 +20,7 @@ from app.modules.fees.models import (
     StudentFeeAssignmentItem,
 )
 from app.modules.students.models import Student
-from app.modules.auth.models import User
+from app.modules.users.models import User
 from app.modules.academics.rollover_schemas import (
     RolloverCohortMappingItem,
     RolloverExecutionRequest,
@@ -41,13 +38,10 @@ def preview_academic_year_rollover(
     source_year = db.get(AcademicYear, source_year_id)
     target_year = db.get(AcademicYear, target_year_id)
     if not source_year or not target_year:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Academic year not found")
+        raise NotFoundError("Academic year not found")
 
     if source_year_id == target_year_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Source and Target academic years cannot be identical",
-        )
+        raise BadRequestError("Source and Target academic years cannot be identical")
 
     # Fetch source grades
     source_grades = db.scalars(
@@ -149,7 +143,7 @@ def execute_academic_year_rollover(
     source_year = db.get(AcademicYear, payload.source_year_id)
     target_year = db.get(AcademicYear, payload.target_year_id)
     if not source_year or not target_year:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Academic year not found")
+        raise NotFoundError("Academic year not found")
 
     # Map input grade transitions: source_grade_id -> (target_grade_id, default_section_id)
     grade_map = {gm.source_grade_id: (gm.target_grade_id, gm.default_target_section_id) for gm in payload.grade_mappings}

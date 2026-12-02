@@ -1,19 +1,23 @@
-import datetime as dt
 import uuid
-from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, get_db, require_roles
-from app.modules.students.parent_models import Parent, ParentStudentLink
+from app.core.constants import UserRole
+from app.dependencies import (
+    get_current_parent,
+    get_current_student,
+    get_db,
+    require_roles,
+)
+from app.modules.examinations import service as examination_service
+from app.modules.parents.models import Parent
+from app.modules.parents.service import verify_parent_child_link
 from app.modules.students.models import Student
-from app.modules.auth.models import User, UserRole
+from app.modules.users.models import User
 from app.modules.examinations.schemas import (
     ExaminationCreate,
     ExaminationDashboardMetrics,
-    ExaminationNotificationResponse,
     ExaminationResponse,
     ExaminationScheduleCreate,
     ExaminationScheduleResponse,
@@ -26,8 +30,6 @@ from app.modules.examinations.schemas import (
     ScheduleRosterResponse,
     StudentResultResponse,
 )
-from app.modules.examinations import service as examination_service
-from app.modules.examinations.report_card_generator import generate_report_card_pdf
 
 router = APIRouter(tags=["Examinations"])
 
@@ -302,59 +304,42 @@ def submit_teacher_marks(
 
 @router.get("/students/me/examinations/upcoming", response_model=list[ExaminationScheduleResponse])
 def get_student_upcoming_exams(
-    current_user: User = Depends(student_only),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     """Student portal: Upcoming offline examination schedule to physically attend at school."""
-    student = db.execute(select(Student).where(Student.user_id == current_user.id)).scalars().first()
-    if not student:
-        raise HTTPException(status_code=404, detail="Student profile not found")
     return examination_service.get_student_upcoming_schedules(student.id, db)
 
 
 @router.get("/students/me/examinations/past", response_model=list[ExaminationScheduleResponse])
 def get_student_past_exams(
-    current_user: User = Depends(student_only),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     """Student portal: Past examinations list."""
-    student = db.execute(select(Student).where(Student.user_id == current_user.id)).scalars().first()
-    if not student:
-        raise HTTPException(status_code=404, detail="Student profile not found")
     return examination_service.get_student_past_schedules(student.id, db)
 
 
 @router.get("/students/me/examinations/results", response_model=list[StudentResultResponse])
 def get_student_results_endpoint(
     examination_id: uuid.UUID | None = None,
-    current_user: User = Depends(student_only),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     """Student portal: View official published marks, grades, and percentage."""
-    student = db.execute(select(Student).where(Student.user_id == current_user.id)).scalars().first()
-    if not student:
-        raise HTTPException(status_code=404, detail="Student profile not found")
     return examination_service.get_student_published_results(student.id, examination_id, db)
 
 
 @router.get("/students/me/examinations/{examination_id}/report-card/pdf")
 def download_student_report_card(
     examination_id: uuid.UUID,
-    current_user: User = Depends(student_only),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     """Stream official school report card PDF for student."""
-    student = db.execute(select(Student).where(Student.user_id == current_user.id)).scalars().first()
-    if not student:
-        raise HTTPException(status_code=404, detail="Student profile not found")
-
-    results = examination_service.get_student_published_results(student.id, examination_id, db)
-    if not results:
-        raise HTTPException(status_code=404, detail="Published results not found for this examination")
-
-    pdf_bytes = generate_report_card_pdf(results[0])
-    filename = f"Report_Card_{results[0].student_name.replace(' ', '_')}_{results[0].exam_name.replace(' ', '_')}.pdf"
-
+    pdf_bytes, filename = examination_service.generate_student_report_card_pdf_for_exam(
+        student.id, examination_id, db
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -366,42 +351,25 @@ def download_student_report_card(
 # Parent Portal Endpoints
 # ---------------------------------------------------------------------------
 
-def _verify_parent_student_link(parent_user_id: uuid.UUID, child_id: uuid.UUID, db: Session) -> Parent:
-    parent = db.execute(select(Parent).where(Parent.user_id == parent_user_id)).scalars().first()
-    if not parent:
-        raise HTTPException(status_code=403, detail="Parent profile not found")
-
-    link = db.execute(
-        select(ParentStudentLink).where(
-            ParentStudentLink.parent_id == parent.id,
-            ParentStudentLink.student_id == child_id,
-        )
-    ).scalars().first()
-
-    if not link:
-        raise HTTPException(status_code=403, detail="Forbidden: You are not authorized to access records for this child.")
-    return parent
-
-
 @router.get("/parent/children/{child_id}/examinations/upcoming", response_model=list[ExaminationScheduleResponse])
 def get_parent_child_upcoming_exams(
     child_id: uuid.UUID,
-    current_user: User = Depends(parent_only),
+    parent: Parent = Depends(get_current_parent),
     db: Session = Depends(get_db),
 ):
     """Parent portal: View linked child's upcoming offline examination schedule."""
-    _verify_parent_student_link(current_user.id, child_id, db)
+    verify_parent_child_link(db, parent.id, child_id)
     return examination_service.get_student_upcoming_schedules(child_id, db)
 
 
 @router.get("/parent/children/{child_id}/examinations/past", response_model=list[ExaminationScheduleResponse])
 def get_parent_child_past_exams(
     child_id: uuid.UUID,
-    current_user: User = Depends(parent_only),
+    parent: Parent = Depends(get_current_parent),
     db: Session = Depends(get_db),
 ):
     """Parent portal: View linked child's completed examinations."""
-    _verify_parent_student_link(current_user.id, child_id, db)
+    verify_parent_child_link(db, parent.id, child_id)
     return examination_service.get_student_past_schedules(child_id, db)
 
 
@@ -409,11 +377,11 @@ def get_parent_child_past_exams(
 def get_parent_child_results(
     child_id: uuid.UUID,
     examination_id: uuid.UUID | None = None,
-    current_user: User = Depends(parent_only),
+    parent: Parent = Depends(get_current_parent),
     db: Session = Depends(get_db),
 ):
     """Parent portal: View linked child's published marks and performance."""
-    _verify_parent_student_link(current_user.id, child_id, db)
+    verify_parent_child_link(db, parent.id, child_id)
     return examination_service.get_student_published_results(child_id, examination_id, db)
 
 
@@ -421,18 +389,14 @@ def get_parent_child_results(
 def download_parent_child_report_card(
     child_id: uuid.UUID,
     examination_id: uuid.UUID,
-    current_user: User = Depends(parent_only),
+    parent: Parent = Depends(get_current_parent),
     db: Session = Depends(get_db),
 ):
     """Parent portal: Stream linked child's official school report card PDF."""
-    _verify_parent_student_link(current_user.id, child_id, db)
-    results = examination_service.get_student_published_results(child_id, examination_id, db)
-    if not results:
-        raise HTTPException(status_code=404, detail="Published results not found for this examination")
-
-    pdf_bytes = generate_report_card_pdf(results[0])
-    filename = f"Report_Card_{results[0].student_name.replace(' ', '_')}_{results[0].exam_name.replace(' ', '_')}.pdf"
-
+    verify_parent_child_link(db, parent.id, child_id)
+    pdf_bytes, filename = examination_service.generate_student_report_card_pdf_for_exam(
+        child_id, examination_id, db
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

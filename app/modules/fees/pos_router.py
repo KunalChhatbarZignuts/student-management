@@ -1,11 +1,11 @@
 import uuid
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, get_db, require_roles
-from app.modules.auth.models import User
+from app.dependencies import get_current_user, get_db, require_roles
+from app.integrations.pdf import generate_fee_receipt_pdf
+from app.modules.users.models import User
 from app.modules.fees.pos_schemas import (
     POSCollectPaymentRequest,
     POSPaymentReceiptResponse,
@@ -18,7 +18,6 @@ from app.modules.fees.pos_service import (
     get_student_pos_details,
     search_pos_students,
 )
-from app.modules.fees.receipt_generator import generate_fee_receipt_pdf
 
 router = APIRouter(prefix="/pos", tags=["Fee Counter POS"])
 

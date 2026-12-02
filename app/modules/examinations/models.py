@@ -18,13 +18,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.database.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
     from app.modules.academics.structure_models import AcademicYear, Grade, Section
     from app.modules.academics.classroom_models import Subject
     from app.modules.students.models import Student
-    from app.modules.auth.models import User
+    from app.modules.users.models import User
 
 
 class ExamType(str, enum.Enum):

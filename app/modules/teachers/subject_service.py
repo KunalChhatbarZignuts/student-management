@@ -1,9 +1,10 @@
 import uuid
 
-from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.constants import UserStatus
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.modules.academics.structure_models import (
     AcademicYear,
     Grade,
@@ -13,7 +14,7 @@ from app.modules.academics.structure_models import (
 )
 from app.modules.academics.classroom_models import Subject, TeacherAssignment
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User, UserStatus
+from app.modules.users.models import User
 from app.modules.teachers.subject_schemas import (
     TeacherProfileAssignedSection,
     TeacherProfileWithSubjectsResponse,
@@ -30,7 +31,7 @@ def _get_active_academic_year(db: Session) -> AcademicYear:
     if not ay:
         ay = db.execute(select(AcademicYear).order_by(AcademicYear.start_date.desc())).scalars().first()
     if not ay:
-        raise HTTPException(status_code=404, detail="No active academic year found")
+        raise NotFoundError("No active academic year found")
     return ay
 
 
@@ -73,11 +74,11 @@ def assign_teacher_subjects(
     # 1. Verify Teacher exists and is active
     teacher = db.get(Teacher, payload.teacher_id)
     if not teacher:
-        raise HTTPException(status_code=404, detail="Teacher not found")
+        raise NotFoundError("Teacher not found")
 
     teacher_user = db.get(User, teacher.user_id)
     if not teacher_user or teacher_user.status != UserStatus.ACTIVE.value:
-        raise HTTPException(status_code=400, detail="Cannot assign subjects to an inactive teacher user")
+        raise BadRequestError("Cannot assign subjects to an inactive teacher user")
 
     # 2. Determine Academic Year
     ay_id = payload.academic_year_id
@@ -87,7 +88,7 @@ def assign_teacher_subjects(
     else:
         ay = db.get(AcademicYear, ay_id)
         if not ay:
-            raise HTTPException(status_code=404, detail="Academic year not found")
+            raise NotFoundError("Academic year not found")
 
     results: list[TeacherSubject] = []
 
@@ -95,25 +96,25 @@ def assign_teacher_subjects(
         # Validate Subject
         subject = db.get(Subject, item.subject_id)
         if not subject:
-            raise HTTPException(status_code=404, detail=f"Subject not found: {item.subject_id}")
+            raise NotFoundError(f"Subject not found: {item.subject_id}")
         if subject.status != "active":
-            raise HTTPException(status_code=400, detail=f"Subject '{subject.name}' is inactive")
+            raise BadRequestError(f"Subject '{subject.name}' is inactive")
 
         # Validate Grade (if specified)
         grade = None
         if item.grade_id:
             grade = db.get(Grade, item.grade_id)
             if not grade:
-                raise HTTPException(status_code=404, detail=f"Grade not found: {item.grade_id}")
+                raise NotFoundError(f"Grade not found: {item.grade_id}")
 
         # Validate Section (if specified)
         sec = None
         if item.section_id:
             sec = db.get(Section, item.section_id)
             if not sec:
-                raise HTTPException(status_code=404, detail=f"Section not found: {item.section_id}")
+                raise NotFoundError(f"Section not found: {item.section_id}")
             if item.grade_id and sec.grade_id != item.grade_id:
-                raise HTTPException(status_code=400, detail=f"Section '{sec.name}' does not belong to selected Grade")
+                raise BadRequestError(f"Section '{sec.name}' does not belong to selected Grade")
 
         # Check duplicate assignment
         existing = db.execute(
@@ -130,9 +131,8 @@ def assign_teacher_subjects(
             if existing.status == "active":
                 grade_label = f" Grade {grade.name}" if grade else ""
                 sec_label = f" Section {sec.name}" if sec else ""
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Teacher {teacher.first_name} {teacher.last_name} is already assigned to {subject.name}{grade_label}{sec_label} for {ay.name}",
+                raise ConflictError(
+                    f"Teacher {teacher.first_name} {teacher.last_name} is already assigned to {subject.name}{grade_label}{sec_label} for {ay.name}"
                 )
             else:
                 # Reactivate inactive assignment
@@ -230,7 +230,7 @@ def get_teachers_for_subject(
 ) -> list[TeacherSubjectTeacherItem]:
     subject = db.get(Subject, subject_id)
     if not subject:
-        raise HTTPException(status_code=404, detail="Subject not found")
+        raise NotFoundError("Subject not found")
 
     query = select(TeacherSubject).where(
         TeacherSubject.subject_id == subject_id,
@@ -272,7 +272,7 @@ def update_teacher_subject(
 ) -> TeacherSubjectResponse:
     ts = db.get(TeacherSubject, assignment_id)
     if not ts:
-        raise HTTPException(status_code=404, detail="Teacher subject assignment not found")
+        raise NotFoundError("Teacher subject assignment not found")
 
     new_grade_id = payload.grade_id if payload.grade_id is not None else ts.grade_id
     new_section_id = payload.section_id if payload.section_id is not None else ts.section_id
@@ -290,9 +290,8 @@ def update_teacher_subject(
             )
         ).scalar_one_or_none()
         if existing:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A conflicting subject assignment already exists for this teacher with these class parameters",
+            raise ConflictError(
+                "A conflicting subject assignment already exists for this teacher with these class parameters"
             )
 
     if payload.grade_id is not None:
@@ -328,7 +327,7 @@ def deactivate_or_remove_teacher_subject(
 ) -> dict[str, str]:
     ts = db.get(TeacherSubject, assignment_id)
     if not ts:
-        raise HTTPException(status_code=404, detail="Teacher subject assignment not found")
+        raise NotFoundError("Teacher subject assignment not found")
 
     if hard_delete:
         db.delete(ts)
@@ -362,11 +361,11 @@ def get_teacher_profile_with_subjects(
 ) -> TeacherProfileWithSubjectsResponse:
     teacher = db.get(Teacher, teacher_id)
     if not teacher:
-        raise HTTPException(status_code=404, detail="Teacher not found")
+        raise NotFoundError("Teacher not found")
 
     user = db.get(User, teacher.user_id)
     if not user:
-        raise HTTPException(status_code=404, detail="User account not found for teacher")
+        raise NotFoundError("User account not found for teacher")
 
     # 1. Fetch assigned classes (Class Teacher / Coordinator)
     assigned_sections: list[TeacherProfileAssignedSection] = []

@@ -8,8 +8,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.modules.models  # Ensure all models are registered
-from app.core.deps import get_current_teacher, get_current_user, get_db
-from app.db.base import Base
+from app.dependencies import get_current_teacher, get_current_user, get_db
+from app.database.base import Base
 from app.main import app
 from app.modules.online_classroom.models import (
     OnlineClass,
@@ -20,7 +20,7 @@ from app.modules.online_classroom.models import (
 )
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.modules.users.models import User, UserRole, UserStatus
 
 
 @pytest.fixture(scope="function")

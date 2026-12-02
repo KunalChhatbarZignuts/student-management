@@ -2,14 +2,13 @@ import calendar
 import datetime as dt
 import uuid
 
-from fastapi import HTTPException, status
 from sqlalchemy import or_, select
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from sqlalchemy.orm import Session
 
 from app.modules.academics.structure_models import AcademicYear, Grade, Section
 from app.modules.attendance.models import AttendanceSession
 from app.modules.academics.calendar_models import (
-    CalendarSpecialWorkingDay,
     HolidayAuditHistory,
     HolidayCategory,
     SchoolCalendarSettings,
@@ -88,10 +87,7 @@ def create_holiday_category(payload: HolidayCategoryCreate, db: Session) -> Holi
         )
     ).scalar_one_or_none()
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Category with name '{payload.name}' or code '{payload.code}' already exists",
-        )
+        raise ConflictError(f"Category with name '{payload.name}' or code '{payload.code}' already exists")
     cat = HolidayCategory(
         name=payload.name,
         code=payload.code.strip().lower(),
@@ -197,7 +193,7 @@ def delete_special_working_day(
 ) -> None:
     special = db.get(SchoolHoliday, special_id)
     if not special or special.event_type != "SPECIAL_WORKING_DAY":
-        raise HTTPException(status_code=404, detail="Special working day not found")
+        raise NotFoundError("Special working day not found")
     db.delete(special)
     db.commit()
 
@@ -297,18 +293,15 @@ def create_school_holiday(
     db: Session,
 ) -> SchoolHolidayResponse:
     if payload.end_date < payload.start_date:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Holiday end_date cannot be earlier than start_date",
-        )
+        raise BadRequestError("Holiday end_date cannot be earlier than start_date")
 
     ay = db.get(AcademicYear, payload.academic_year_id)
     if not ay:
-        raise HTTPException(status_code=404, detail="Academic year not found")
+        raise NotFoundError("Academic year not found")
 
     cat = db.get(HolidayCategory, payload.category_id)
     if not cat:
-        raise HTTPException(status_code=404, detail="Holiday category not found")
+        raise NotFoundError("Holiday category not found")
 
     # Check for attendance conflicts
     conflict_query = select(AttendanceSession).where(
@@ -324,15 +317,12 @@ def create_school_holiday(
     existing_sessions = db.execute(conflict_query).scalars().all()
     if existing_sessions and not payload.confirm_attendance_override:
         dates_affected = sorted(list({str(s.date) for s in existing_sessions}))
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
+        raise ConflictError({
                 "message": f"Attendance records already exist for {len(existing_sessions)} session(s) between {payload.start_date} and {payload.end_date}.",
                 "dates_affected": dates_affected,
                 "conflict_count": len(existing_sessions),
                 "requires_confirmation": True,
-            },
-        )
+            })
 
     # Create SchoolHoliday
     holiday = SchoolHoliday(
@@ -387,7 +377,7 @@ def update_school_holiday(
 ) -> SchoolHolidayResponse:
     holiday = db.get(SchoolHoliday, holiday_id)
     if not holiday:
-        raise HTTPException(status_code=404, detail="Holiday not found")
+        raise NotFoundError("Holiday not found")
 
     prev_state = {
         "name": holiday.name,
@@ -401,7 +391,7 @@ def update_school_holiday(
     if payload.category_id is not None:
         cat = db.get(HolidayCategory, payload.category_id)
         if not cat:
-            raise HTTPException(status_code=404, detail="Category not found")
+            raise NotFoundError("Category not found")
         holiday.category_id = payload.category_id
     if payload.start_date is not None:
         holiday.start_date = payload.start_date
@@ -411,7 +401,7 @@ def update_school_holiday(
         holiday.description = payload.description
 
     if holiday.end_date < holiday.start_date:
-        raise HTTPException(status_code=400, detail="Holiday end_date cannot be earlier than start_date")
+        raise BadRequestError("Holiday end_date cannot be earlier than start_date")
 
     if payload.grade_ids is not None:
         grades = db.execute(select(Grade).where(Grade.id.in_(payload.grade_ids))).scalars().all()
@@ -449,7 +439,7 @@ def cancel_school_holiday(
 ) -> SchoolHolidayResponse:
     holiday = db.get(SchoolHoliday, holiday_id)
     if not holiday:
-        raise HTTPException(status_code=404, detail="Holiday not found")
+        raise NotFoundError("Holiday not found")
 
     holiday.status = "cancelled"
     audit = HolidayAuditHistory(
@@ -473,7 +463,7 @@ def delete_school_holiday(
 ) -> None:
     holiday = db.get(SchoolHoliday, holiday_id)
     if not holiday:
-        raise HTTPException(status_code=404, detail="Holiday not found")
+        raise NotFoundError("Holiday not found")
 
     # Check protected historical attendance dependency
     sessions = db.execute(
@@ -484,10 +474,7 @@ def delete_school_holiday(
         )
     ).scalars().all()
     if sessions:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot delete holiday with protected attendance history. Cancel/deactivate the holiday instead to preserve historical integrity.",
-        )
+        raise BadRequestError("Cannot delete holiday with protected attendance history. Cancel/deactivate the holiday instead to preserve historical integrity.")
 
     db.delete(holiday)
     db.commit()
@@ -685,3 +672,13 @@ def _to_holiday_response(h: SchoolHoliday) -> SchoolHolidayResponse:
         created_at=h.created_at,
         updated_at=h.updated_at,
     )
+
+
+def get_active_academic_year(db: Session) -> AcademicYear:
+    from app.core.exceptions import NotFoundError
+    from app.modules.academics.repository import AcademicsRepository
+
+    ay = AcademicsRepository.get_active_academic_year(db)
+    if not ay:
+        raise NotFoundError("No active academic year found")
+    return ay

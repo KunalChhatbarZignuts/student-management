@@ -7,12 +7,12 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.modules.models
-from app.db.base import Base
-from app.core.deps import get_db, get_current_user
+from app.database.base import Base
+from app.dependencies import get_db, get_current_user
 from app.main import app
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.modules.users.models import User, UserRole, UserStatus
 from app.modules.students.models import Student
-from app.modules.academics.models import AttendanceRecord
+from app.modules.attendance.models import AttendanceRecord
 from app.modules.academics.structure_models import AcademicYear, Grade, Section
 from app.modules.ai.assistant import tools as ai_assistant_tools, interactive_service as ai_interactive_service, proactive_service as ai_proactive_service; from app.modules.ai.learning import academic_service as ai_academic_service
 

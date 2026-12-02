@@ -20,7 +20,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.database.base import Base, TimestampMixin
 from app.modules.ai.learning.dtos import (
     LearningRecommendationDTO as AILearningRecommendation,
     DailyStudyPlanDTO as AIDailyStudyPlan,

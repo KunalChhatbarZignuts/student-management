@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, Time, UniqueConstraint, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.database.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
     from app.modules.academics.classroom_models import Subject, TeacherAssignment
     from app.modules.students.models import Student
     from app.modules.teachers.models import Teacher
-    from app.modules.auth.models import User
+    from app.modules.users.models import User
 
 
 class EnrollmentStatus(str, enum.Enum):

@@ -2,8 +2,7 @@ import datetime as dt
 import json
 import logging
 import uuid
-from typing import Any
-from sqlalchemy import select, desc
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.ai.learning.models import (
@@ -12,17 +11,12 @@ from app.modules.ai.learning.models import (
     AIPracticeSession,
     AIPracticeQuestion,
     AIStudentMistake,
-    AITopicMastery,
-    TopicMasteryLevel,
 )
 from app.modules.academics.classroom_models import Subject
 from app.modules.ai.learning.schemas import (
-    PracticeSessionPublic,
-    PracticeQuestionPublic,
     StudentAnswerSubmission,
     PracticeEvaluationResponse,
     QuestionEvaluationResult,
-    PracticeHistoryItem,
     StudentMistakeResponse,
 )
 from app.modules.ai.learning.engines.learning_path_service import record_topic_practice_result

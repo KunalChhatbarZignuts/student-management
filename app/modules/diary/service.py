@@ -3,12 +3,11 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import HTTPException, status
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.modules.academics.structure_models import Grade, Section
-from app.modules.academics.classroom_models import Subject, TeacherAssignment
+from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
+from app.modules.academics.structure_models import Section
 from app.modules.diary.models import (
     DiaryAcknowledgement,
     DiaryConversation,
@@ -17,10 +16,10 @@ from app.modules.diary.models import (
     DiaryMessage,
     DiaryNotification,
 )
-from app.modules.students.parent_models import Parent, ParentStudentLink
+from app.modules.parents.models import Parent, ParentStudentLink
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User, UserRole
+from app.modules.users.models import User
 from app.modules.diary.schemas import (
     DiaryAcknowledgementCreate,
     DiaryEntryCreate,
@@ -50,10 +49,7 @@ class DiaryService:
             student_ids_to_add.update(students_in_sec)
 
         if not student_ids_to_add and not payload.section_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Must specify at least one recipient student or select a class section.",
-            )
+            raise BadRequestError("Must specify at least one recipient student or select a class section.")
 
         # Resolve grade_id if omitted but section_id provided
         resolved_grade_id = payload.grade_id
@@ -133,15 +129,13 @@ class DiaryService:
     ) -> DiaryEntry:
         entry = db.get(DiaryEntry, entry_id)
         if not entry:
-            raise HTTPException(status_code=404, detail="Diary entry not found")
+            raise NotFoundError("Diary entry not found")
 
         # Permission check
         DiaryService._assert_can_edit_entry(db, entry, user)
 
         if entry.status == "RETRACTED":
-            raise HTTPException(
-                status_code=400, detail="Cannot edit a retracted diary entry"
-            )
+            raise BadRequestError("Cannot edit a retracted diary entry")
 
         update_data = payload.model_dump(exclude_unset=True)
         student_ids = update_data.pop("student_ids", None)
@@ -182,7 +176,7 @@ class DiaryService:
     def publish_entry(db: Session, entry_id: uuid.UUID, user: User) -> DiaryEntry:
         entry = db.get(DiaryEntry, entry_id)
         if not entry:
-            raise HTTPException(status_code=404, detail="Diary entry not found")
+            raise NotFoundError("Diary entry not found")
 
         DiaryService._assert_can_edit_entry(db, entry, user)
         if entry.status == "PUBLISHED":
@@ -208,7 +202,7 @@ class DiaryService:
     ) -> DiaryEntry:
         entry = db.get(DiaryEntry, entry_id)
         if not entry:
-            raise HTTPException(status_code=404, detail="Diary entry not found")
+            raise NotFoundError("Diary entry not found")
 
         DiaryService._assert_can_edit_entry(db, entry, user)
         entry.status = "RETRACTED"
@@ -222,7 +216,7 @@ class DiaryService:
     def delete_entry(db: Session, entry_id: uuid.UUID, user: User) -> bool:
         entry = db.get(DiaryEntry, entry_id)
         if not entry:
-            raise HTTPException(status_code=404, detail="Diary entry not found")
+            raise NotFoundError("Diary entry not found")
 
         DiaryService._assert_can_edit_entry(db, entry, user)
         db.delete(entry)
@@ -340,7 +334,7 @@ class DiaryService:
     ) -> list[dict[str, Any]]:
         entry = db.get(DiaryEntry, entry_id)
         if not entry:
-            raise HTTPException(status_code=404, detail="Diary entry not found")
+            raise NotFoundError("Diary entry not found")
 
         DiaryService._assert_can_view_recipients(db, entry, user)
 
@@ -492,7 +486,7 @@ class DiaryService:
             )
         ).scalar_one_or_none()
         if not rec:
-            raise HTTPException(status_code=404, detail="Entry recipient not found")
+            raise NotFoundError("Entry recipient not found")
 
         if not rec.is_read_by_student:
             rec.is_read_by_student = True
@@ -653,15 +647,11 @@ class DiaryService:
             )
         ).scalar_one_or_none()
         if not link:
-            raise HTTPException(
-                status_code=403, detail="Not authorized for this student"
-            )
+            raise ForbiddenError("Not authorized for this student")
 
         entry = db.get(DiaryEntry, entry_id)
         if not entry or entry.status != "PUBLISHED":
-            raise HTTPException(
-                status_code=404, detail="Published diary entry not found"
-            )
+            raise NotFoundError("Published diary entry not found")
 
         # Check existing acknowledgement
         existing = db.execute(
@@ -714,12 +704,10 @@ class DiaryService:
     ) -> DiaryConversation:
         entry = db.get(DiaryEntry, entry_id)
         if not entry or entry.status != "PUBLISHED":
-            raise HTTPException(status_code=404, detail="Published diary entry not found")
+            raise NotFoundError("Published diary entry not found")
 
         if not entry.is_conversation_allowed:
-            raise HTTPException(
-                status_code=400, detail="Conversations are disabled for this diary entry"
-            )
+            raise BadRequestError("Conversations are disabled for this diary entry")
 
         # Ensure user is parent, teacher, or admin
         conv = db.execute(
@@ -767,12 +755,10 @@ class DiaryService:
             .where(DiaryConversation.id == conversation_id)
         ).unique().scalar_one_or_none()
         if not conv:
-            raise HTTPException(status_code=404, detail="Conversation not found")
+            raise NotFoundError("Conversation not found")
 
         if conv.status == "CLOSED":
-            raise HTTPException(
-                status_code=400, detail="Cannot send messages to a closed conversation"
-            )
+            raise BadRequestError("Cannot send messages to a closed conversation")
 
         sender_role = str(sender_user.role).upper()
         sender_name = sender_user.email
@@ -846,7 +832,7 @@ class DiaryService:
     ) -> DiaryConversation:
         conv = db.get(DiaryConversation, conversation_id)
         if not conv:
-            raise HTTPException(status_code=404, detail="Conversation not found")
+            raise NotFoundError("Conversation not found")
 
         conv.status = "CLOSED" if close else "RESOLVED"
         conv.resolved_at = dt.datetime.now(dt.timezone.utc)
@@ -894,10 +880,7 @@ class DiaryService:
             select(Teacher).where(Teacher.user_id == user.id)
         ).scalar_one_or_none()
         if not teacher or teacher.id != entry.teacher_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the author teacher or administrator can edit this entry",
-            )
+            raise ForbiddenError("Only the author teacher or administrator can edit this entry")
 
     @staticmethod
     def _assert_can_view_recipients(db: Session, entry: DiaryEntry, user: User) -> None:
@@ -908,10 +891,7 @@ class DiaryService:
             select(Teacher).where(Teacher.user_id == user.id)
         ).scalar_one_or_none()
         if not teacher or teacher.id != entry.teacher_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Not authorized to inspect recipients for this entry",
-            )
+            raise ForbiddenError("Not authorized to inspect recipients for this entry")
 
     @staticmethod
     def _notify_recipients_of_entry(
@@ -966,3 +946,342 @@ class DiaryService:
                         )
                     )
         db.flush()
+
+    @staticmethod
+    def _resolve_teacher_for_user(db: Session, user: User) -> Teacher:
+        from app.modules.diary.repository import DiaryRepository
+
+        teacher = DiaryRepository.get_teacher_by_user(db, user.id)
+        if not teacher:
+            raise NotFoundError("Teacher profile not found for this user account")
+        return teacher
+
+    @staticmethod
+    def _resolve_student_for_user(db: Session, user: User) -> Student:
+        from app.modules.diary.repository import DiaryRepository
+
+        student = DiaryRepository.get_student_by_user(db, user.id)
+        if not student:
+            raise NotFoundError("Student profile not found for this user account")
+        return student
+
+    @staticmethod
+    def _resolve_parent_for_user(db: Session, user: User) -> Parent:
+        from app.modules.diary.repository import DiaryRepository
+
+        parent = DiaryRepository.get_parent_by_user(db, user.id)
+        if not parent:
+            raise NotFoundError("Parent profile not found for this user account")
+        return parent
+
+    @staticmethod
+    def get_teacher_context_for_user(db: Session, current_user: User) -> dict[str, Any]:
+        from app.modules.diary.repository import DiaryRepository
+
+        role = str(current_user.role).upper()
+        if role not in ("TEACHER", "ADMIN", "SUPERADMIN"):
+            raise ForbiddenError("Unauthorized")
+
+        def _serialize_student(st: Student) -> dict[str, Any]:
+            return {
+                "id": str(st.id),
+                "name": f"{st.first_name} {st.last_name}",
+                "section_id": str(st.current_section_id) if st.current_section_id else None,
+                "student_code": st.student_code,
+                "class_name": st.class_name,
+                "section_name": st.section,
+            }
+
+        if role in ("ADMIN", "SUPERADMIN"):
+            sections = DiaryRepository.list_sections_with_grade(db)
+            subjects = DiaryRepository.list_subjects(db)
+            all_students = DiaryRepository.list_students(db, limit=300)
+            return {
+                "is_admin": True,
+                "sections": [
+                    {
+                        "id": str(s.id),
+                        "name": s.name,
+                        "grade_id": str(s.grade_id) if s.grade_id else None,
+                        "grade_name": s.grade.name if s.grade else None,
+                    }
+                    for s in sections
+                ],
+                "subjects": [{"id": str(sb.id), "name": sb.name, "code": sb.code} for sb in subjects],
+                "students": [_serialize_student(st) for st in all_students],
+            }
+
+        teacher = DiaryService._resolve_teacher_for_user(db, current_user)
+        assignments = DiaryRepository.list_teacher_assignments(db, teacher.id)
+        ts_list = DiaryRepository.list_teacher_subjects(db, teacher.id)
+
+        sections_dict: dict[str, dict[str, Any]] = {}
+        subjects_dict: dict[str, dict[str, Any]] = {}
+
+        for a in assignments:
+            if a.section:
+                sections_dict[str(a.section.id)] = {
+                    "id": str(a.section.id),
+                    "name": a.section.name,
+                    "grade_id": str(a.section.grade_id) if a.section.grade_id else None,
+                    "grade_name": None,
+                }
+            if a.subject:
+                subjects_dict[str(a.subject.id)] = {
+                    "id": str(a.subject.id),
+                    "name": a.subject.name,
+                    "code": a.subject.code,
+                }
+
+        for ts in ts_list:
+            if ts.section:
+                sections_dict[str(ts.section.id)] = {
+                    "id": str(ts.section.id),
+                    "name": ts.section.name,
+                    "grade_id": str(ts.grade_id) if ts.grade_id else None,
+                    "grade_name": ts.grade.name if ts.grade else None,
+                }
+            if ts.subject:
+                subjects_dict[str(ts.subject.id)] = {
+                    "id": str(ts.subject.id),
+                    "name": ts.subject.name,
+                    "code": ts.subject.code,
+                }
+
+        sec_uuids = [uuid.UUID(sid) for sid in sections_dict.keys()]
+        students = [_serialize_student(st) for st in DiaryRepository.list_students_by_section_ids(db, sec_uuids)]
+
+        if not sections_dict:
+            for fs in DiaryRepository.list_sections_with_grade(db, limit=20):
+                sections_dict[str(fs.id)] = {
+                    "id": str(fs.id),
+                    "name": fs.name,
+                    "grade_id": str(fs.grade_id) if fs.grade_id else None,
+                    "grade_name": None,
+                }
+            for fsub in DiaryRepository.list_subjects(db, limit=20):
+                subjects_dict[str(fsub.id)] = {
+                    "id": str(fsub.id),
+                    "name": fsub.name,
+                    "code": fsub.code,
+                }
+            students = [_serialize_student(st) for st in DiaryRepository.list_students(db, limit=50)]
+
+        return {
+            "is_admin": False,
+            "sections": list(sections_dict.values()),
+            "subjects": list(subjects_dict.values()),
+            "students": students,
+        }
+
+    @staticmethod
+    def create_entry_for_user(
+        db: Session,
+        current_user: User,
+        payload: DiaryEntryCreate,
+    ) -> DiaryEntry:
+        from app.modules.diary.repository import DiaryRepository
+
+        role = str(current_user.role).upper()
+        if role not in ("TEACHER", "ADMIN", "SUPERADMIN"):
+            raise ForbiddenError("Only teachers or admins can author diary entries")
+
+        if role in ("ADMIN", "SUPERADMIN"):
+            teacher = DiaryRepository.get_first_teacher(db)
+            if not teacher:
+                raise BadRequestError("No teacher profile exists in the system")
+        else:
+            teacher = DiaryService._resolve_teacher_for_user(db, current_user)
+
+        return DiaryService.create_entry(db, teacher, payload)
+
+    @staticmethod
+    def list_teacher_entries_for_user(
+        db: Session,
+        current_user: User,
+        status_filter: str | None = None,
+        entry_type: str | None = None,
+        section_id: uuid.UUID | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        role = str(current_user.role).upper()
+        if role not in ("TEACHER", "ADMIN", "SUPERADMIN"):
+            raise ForbiddenError("Unauthorized")
+
+        teacher = DiaryService._resolve_teacher_for_user(db, current_user)
+        return DiaryService.get_teacher_entries(
+            db=db,
+            teacher_id=teacher.id,
+            status_filter=status_filter,
+            entry_type=entry_type,
+            section_id=section_id,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+
+    @staticmethod
+    def list_student_entries_for_user(
+        db: Session,
+        current_user: User,
+        entry_type: str | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        student = DiaryService._resolve_student_for_user(db, current_user)
+        return DiaryService.get_student_entries(
+            db=db,
+            student_id=student.id,
+            entry_type=entry_type,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+
+    @staticmethod
+    def mark_as_read_for_student_user(
+        db: Session,
+        entry_id: uuid.UUID,
+        current_user: User,
+    ) -> None:
+        student = DiaryService._resolve_student_for_user(db, current_user)
+        DiaryService.mark_as_read_by_student(db, entry_id, student.id)
+
+    @staticmethod
+    def list_parent_entries_for_user(
+        db: Session,
+        current_user: User,
+        student_id: uuid.UUID | None = None,
+        entry_type: str | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        parent = DiaryService._resolve_parent_for_user(db, current_user)
+        return DiaryService.get_parent_entries(
+            db=db,
+            parent_id=parent.id,
+            student_id=student_id,
+            entry_type=entry_type,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+
+    @staticmethod
+    def acknowledge_entry_for_user(
+        db: Session,
+        entry_id: uuid.UUID,
+        current_user: User,
+        payload: DiaryAcknowledgementCreate,
+    ) -> dict[str, Any]:
+        from app.modules.diary.repository import DiaryRepository
+
+        parent = DiaryService._resolve_parent_for_user(db, current_user)
+        ack = DiaryService.acknowledge_entry(db, entry_id, parent, payload)
+        student = DiaryRepository.get_student(db, ack.student_id)
+        return {
+            "id": ack.id,
+            "diary_entry_id": ack.diary_entry_id,
+            "parent_id": ack.parent_id,
+            "parent_name": f"{parent.first_name} {parent.last_name}",
+            "student_id": ack.student_id,
+            "student_name": f"{student.first_name} {student.last_name}" if student else "Student",
+            "acknowledged_at": ack.acknowledged_at,
+            "notes": ack.notes,
+        }
+
+    @staticmethod
+    def open_conversation_for_user(
+        db: Session,
+        entry_id: uuid.UUID,
+        student_id: uuid.UUID,
+        parent_id: uuid.UUID | None,
+        current_user: User,
+    ) -> DiaryConversation:
+        from app.modules.diary.repository import DiaryRepository
+
+        role = str(current_user.role).upper()
+        actual_parent_id = parent_id
+        if role == "PARENT":
+            parent = DiaryService._resolve_parent_for_user(db, current_user)
+            actual_parent_id = parent.id
+        elif not actual_parent_id:
+            link = DiaryRepository.get_active_parent_link_for_student(db, student_id)
+            if not link:
+                raise BadRequestError("No active parent linked to this student")
+            actual_parent_id = link.parent_id
+
+        return DiaryService.get_or_create_conversation(
+            db, entry_id, student_id, actual_parent_id, current_user
+        )
+
+    @staticmethod
+    def get_conversation_details_for_user(
+        db: Session,
+        conversation_id: uuid.UUID,
+        current_user: User,
+    ) -> dict[str, Any]:
+        from app.modules.diary.repository import DiaryRepository
+
+        conv = DiaryRepository.get_conversation_with_details(db, conversation_id)
+        if not conv:
+            raise NotFoundError("Conversation not found")
+
+        teacher_user_id = conv.diary_entry.teacher.user_id if conv.diary_entry and conv.diary_entry.teacher else None
+        parent_user_id = conv.parent.user_id if conv.parent else None
+
+        role = str(current_user.role).upper()
+        if role not in ("ADMIN", "SUPERADMIN") and current_user.id not in (teacher_user_id, parent_user_id):
+            raise ForbiddenError("Unauthorized for this conversation thread")
+
+        for m in conv.messages:
+            if m.sender_user_id != current_user.id and not m.is_read:
+                m.is_read = True
+                m.read_at = dt.datetime.now(dt.timezone.utc)
+        db.commit()
+
+        teacher_name = (
+            f"{conv.diary_entry.teacher.first_name} {conv.diary_entry.teacher.last_name}"
+            if conv.diary_entry and conv.diary_entry.teacher
+            else "Teacher"
+        )
+        parent_name = f"{conv.parent.first_name} {conv.parent.last_name}" if conv.parent else "Parent"
+        student_name = f"{conv.student.first_name} {conv.student.last_name}" if conv.student else "Student"
+
+        return {
+            "id": conv.id,
+            "diary_entry_id": conv.diary_entry_id,
+            "entry_title": conv.diary_entry.title if conv.diary_entry else "",
+            "student_id": conv.student_id,
+            "student_name": student_name,
+            "parent_id": conv.parent_id,
+            "parent_name": parent_name,
+            "teacher_id": conv.diary_entry.teacher_id if conv.diary_entry else uuid.uuid4(),
+            "teacher_name": teacher_name,
+            "status": conv.status,
+            "resolved_at": conv.resolved_at,
+            "resolved_by_name": conv.resolved_by.email if conv.resolved_by else None,
+            "resolution_notes": conv.resolution_notes,
+            "created_at": conv.created_at,
+            "messages": [
+                {
+                    "id": m.id,
+                    "conversation_id": m.conversation_id,
+                    "sender_user_id": m.sender_user_id,
+                    "sender_role": m.sender_role,
+                    "sender_name": m.sender_name,
+                    "message": m.message,
+                    "attachments": m.attachments or [],
+                    "is_read": m.is_read,
+                    "read_at": m.read_at,
+                    "created_at": m.created_at,
+                }
+                for m in conv.messages
+                if not m.deleted_at
+            ],
+            "unread_count": sum(1 for m in conv.messages if not m.is_read and m.sender_user_id != current_user.id),
+        }

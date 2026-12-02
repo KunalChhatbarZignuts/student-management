@@ -2,8 +2,9 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_client_ip, get_db, require_roles
-from app.modules.auth.models import User, UserRole
+from app.core.constants import UserRole
+from app.dependencies import get_client_ip, get_db, require_roles
+from app.modules.users.models import User
 from app.modules.students.admission_schemas import (
     AdmissionCreateRequest,
     AdmissionResponse,

@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_db, require_roles
-from app.modules.audit.models import AuditLog
-from app.modules.auth.models import User, UserRole
-from app.modules.auth.admin_schemas import AuditLogListResponse, AuditLogRead
+from app.core.constants import UserRole
+from app.dependencies import get_db, require_roles
+from app.modules.audit import service as audit_service
+from app.modules.audit.schemas import AuditLogListResponse
+from app.modules.users.models import User
 
 router = APIRouter(prefix="/admin/audit-logs", tags=["Admin - Audit Logs"])
 
@@ -20,39 +20,10 @@ def get_audit_logs(
     db: Session = Depends(get_db),
 ):
     """Retrieve immutable security and admin action audit logs."""
-    query = select(AuditLog).outerjoin(User, AuditLog.actor_user_id == User.id)
-
-    if action:
-        query = query.where(AuditLog.action == action)
-    if actor_email:
-        query = query.where(User.email.ilike(f"%{actor_email.strip()}%"))
-
-    total_query = select(func.count()).select_from(query.subquery())
-    total = db.execute(total_query).scalar_one()
-
-    logs = (
-        db.execute(query.order_by(AuditLog.created_at.desc()).offset(skip).limit(limit))
-        .scalars()
-        .all()
-    )
-
-    items = [
-        AuditLogRead(
-            id=log.id,
-            actor_email=log.actor.email if log.actor else None,
-            action=log.action,
-            entity_type=log.entity_type,
-            entity_id=log.entity_id,
-            ip=log.ip,
-            metadata=log.metadata_,
-            created_at=log.created_at,
-        )
-        for log in logs
-    ]
-
-    return AuditLogListResponse(
-        items=items,
-        total=total,
+    return audit_service.list_audit_logs(
+        db,
         skip=skip,
         limit=limit,
+        action=action,
+        actor_email=actor_email,
     )

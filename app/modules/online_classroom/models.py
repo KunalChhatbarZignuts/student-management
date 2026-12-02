@@ -21,12 +21,12 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.database.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
     from app.modules.students.models import Student
     from app.modules.teachers.models import Teacher
-    from app.modules.auth.models import User
+    from app.modules.users.models import User
 
 # Compatible JSON column for PostgreSQL (JSONB) and fallback for SQLite/tests
 JsonType = JSON().with_variant(JSONB, "postgresql")

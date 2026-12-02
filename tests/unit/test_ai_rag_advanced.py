@@ -10,10 +10,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.modules.models
-from app.db.base import Base
+from app.database.base import Base
 from app.modules.ai.assistant.knowledge_models import SchoolKnowledgeChunk, SchoolKnowledgeDocument
 from app.modules.students.models import Student
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.modules.users.models import User, UserRole, UserStatus
 from app.modules.ai.assistant import service as ai_assistant_service, tools as ai_assistant_tools
 from app.modules.ai.assistant.hf_provider import HuggingFaceProvider
 from app.modules.ai.assistant.rag_service import AIRagService, chunk_text

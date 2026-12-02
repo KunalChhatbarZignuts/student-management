@@ -1,23 +1,14 @@
-from sqlalchemy.dialects.postgresql import insert
+"""Atomic sequential human-readable code generation via AuditRepository."""
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.audit.counter_models import IdCounter
+from app.modules.audit.repository import AuditRepository
 
 
 def get_next_sequence_value(db: Session, counter_name: str) -> int:
     """Safely increment and return the next counter integer using atomic PostgreSQL upsert."""
-    stmt = (
-        insert(IdCounter)
-        .values(name=counter_name, current_value=1)
-        .on_conflict_do_update(
-            index_elements=[IdCounter.name],
-            set_={"current_value": IdCounter.current_value + 1},
-        )
-        .returning(IdCounter.current_value)
-    )
-    result = db.execute(stmt).scalar_one()
-    db.flush()
-    return result
+    return AuditRepository.increment_counter(db, counter_name)
 
 
 def generate_student_code(db: Session, year: int, department: str) -> str:
@@ -29,17 +20,12 @@ def generate_student_code(db: Session, year: int, department: str) -> str:
 
 
 def generate_enrollment_number(db: Session, admission_year: int) -> str:
-    """Generate immutable, unique student enrollment number in format: STU-YEAR-00001.
-    
-    Guarantees the counter starts above any existing enrollment numbers in the database.
-    """
+    """Generate immutable, unique student enrollment number in format: STU-YEAR-00001."""
     counter_name = f"student:enrollment:{admission_year}"
-    
-    # Initialize counter if not yet present
-    existing_counter = db.get(IdCounter, counter_name)
-    if not existing_counter:
+
+    if not AuditRepository.get_counter(db, counter_name):
         from app.modules.students.models import Student
-        from sqlalchemy import select
+
         prefix = f"STU-{admission_year}-%"
         max_existing = db.execute(
             select(Student.enrollment_number)
@@ -52,14 +38,7 @@ def generate_enrollment_number(db: Session, admission_year: int) -> str:
                 init_val = int(max_existing.split("-")[-1])
             except ValueError:
                 init_val = 0
-        
-        insert_stmt = (
-            insert(IdCounter)
-            .values(name=counter_name, current_value=init_val)
-            .on_conflict_do_nothing(index_elements=[IdCounter.name])
-        )
-        db.execute(insert_stmt)
-        db.flush()
+        AuditRepository.init_counter_if_missing(db, counter_name, init_val)
 
     seq = get_next_sequence_value(db, counter_name)
     return f"STU-{admission_year}-{seq:05d}"

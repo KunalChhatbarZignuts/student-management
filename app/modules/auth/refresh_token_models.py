@@ -5,10 +5,10 @@ from typing import TYPE_CHECKING
 from sqlalchemy import DateTime, ForeignKey, Index, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base
+from app.database.base import Base
 
 if TYPE_CHECKING:
-    from app.modules.auth.models import User
+    from app.modules.users.models import User
 
 
 class RefreshToken(Base):

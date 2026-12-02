@@ -1,7 +1,7 @@
 import uuid
 from datetime import date
-from fastapi import HTTPException, status
 from sqlalchemy import func, select
+from app.core.exceptions import BadRequestError, NotFoundError
 from sqlalchemy.orm import Session
 
 from app.modules.academics.structure_models import (
@@ -15,7 +15,7 @@ from app.modules.academics.classroom_models import TeacherAssignment
 from app.modules.examinations.models import StudentExamResult
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User
+from app.modules.users.models import User
 from app.modules.academics.enrollment_schemas import (
     BulkEnrollmentRequest,
     BulkEnrollmentResponse,
@@ -54,34 +54,31 @@ def enroll_student(
     # 1. Verify student exists
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+        raise NotFoundError("Student not found")
     if student.status != "active":
-        raise HTTPException(status_code=400, detail="Cannot enroll an inactive student")
+        raise BadRequestError("Cannot enroll an inactive student")
 
     # 2. Verify Grade and Section
     grade = db.get(Grade, payload.grade_id)
     if not grade:
-        raise HTTPException(status_code=404, detail="Grade not found")
+        raise NotFoundError("Grade not found")
     if grade.status != "active":
-        raise HTTPException(status_code=400, detail=f"Grade '{grade.name}' is inactive")
+        raise BadRequestError(f"Grade '{grade.name}' is inactive")
 
     section = db.get(Section, payload.section_id)
     if not section:
-        raise HTTPException(status_code=404, detail="Section not found")
+        raise NotFoundError("Section not found")
     if section.status != "active":
-        raise HTTPException(status_code=400, detail=f"Section '{section.name}' is inactive")
+        raise BadRequestError(f"Section '{section.name}' is inactive")
 
     # Rule: Section must belong to the selected Grade
     if section.grade_id != grade.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Section '{section.name}' does not belong to grade '{grade.name}'",
-        )
+        raise BadRequestError(f"Section '{section.name}' does not belong to grade '{grade.name}'")
 
     # 3. Verify Academic Year
     year = db.get(AcademicYear, payload.academic_year_id)
     if not year or year.status != "active":
-        raise HTTPException(status_code=404, detail="Academic year not found or inactive")
+        raise NotFoundError("Academic year not found or inactive")
 
     # 4. Check Section Capacity if configured
     if section.class_capacity is not None:
@@ -92,10 +89,7 @@ def enroll_student(
             )
         ).scalar_one()
         if current_enrolled >= section.class_capacity:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Section '{section.name}' has reached its maximum capacity of {section.class_capacity} students",
-            )
+            raise BadRequestError(f"Section '{section.name}' has reached its maximum capacity of {section.class_capacity} students")
 
     # 5. Rule: Student can have only ONE active enrollment per academic year
     active_enrollment = db.execute(
@@ -108,10 +102,7 @@ def enroll_student(
     if active_enrollment:
         old_sec = db.get(Section, active_enrollment.section_id) if active_enrollment.section_id else None
         sec_name = old_sec.name if old_sec else "a section"
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Student is already actively enrolled in {sec_name} for academic year {year.name}",
-        )
+        raise BadRequestError(f"Student is already actively enrolled in {sec_name} for academic year {year.name}")
 
     # 6. Auto-calculate next sequential roll number if not provided
     roll_no = payload.roll_no or 1
@@ -172,17 +163,17 @@ def transfer_student(
 ) -> StudentEnrollmentHistoryItem:
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     target_section = db.get(Section, payload.target_section_id)
     if not target_section:
-        raise HTTPException(status_code=404, detail="Target section not found")
+        raise NotFoundError("Target section not found")
     if target_section.status != "active":
-        raise HTTPException(status_code=400, detail=f"Target section '{target_section.name}' is inactive")
+        raise BadRequestError(f"Target section '{target_section.name}' is inactive")
 
     target_grade = db.get(Grade, target_section.grade_id)
     if not target_grade or target_grade.status != "active":
-        raise HTTPException(status_code=400, detail="Target grade is inactive or not found")
+        raise BadRequestError("Target grade is inactive or not found")
 
     # Find student's current active enrollment
     active_enrollment = db.execute(
@@ -193,16 +184,10 @@ def transfer_student(
     ).scalars().first()
 
     if not active_enrollment:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Student does not have an active enrollment to transfer from",
-        )
+        raise BadRequestError("Student does not have an active enrollment to transfer from")
 
     if active_enrollment.section_id == target_section.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Student is already enrolled in the target section",
-        )
+        raise BadRequestError("Student is already enrolled in the target section")
 
     # Check capacity of target section
     if target_section.class_capacity is not None:
@@ -213,10 +198,7 @@ def transfer_student(
             )
         ).scalar_one()
         if target_count >= target_section.class_capacity:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Target section '{target_section.name}' is full (capacity {target_section.class_capacity})",
-            )
+            raise BadRequestError(f"Target section '{target_section.name}' is full (capacity {target_section.class_capacity})")
 
     transfer_date = payload.transfer_date or date.today()
 
@@ -282,21 +264,21 @@ def promote_student(
 ) -> StudentEnrollmentHistoryItem:
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     target_grade = db.get(Grade, payload.target_grade_id)
     target_section = db.get(Section, payload.target_section_id)
     target_year = db.get(AcademicYear, payload.target_academic_year_id)
 
     if not target_grade or target_grade.status != "active":
-        raise HTTPException(status_code=400, detail="Target grade inactive or not found")
+        raise BadRequestError("Target grade inactive or not found")
     if not target_section or target_section.status != "active":
-        raise HTTPException(status_code=400, detail="Target section inactive or not found")
+        raise BadRequestError("Target section inactive or not found")
     if not target_year or target_year.status != "active":
-        raise HTTPException(status_code=400, detail="Target academic year inactive or not found")
+        raise BadRequestError("Target academic year inactive or not found")
 
     if target_section.grade_id != target_grade.id:
-        raise HTTPException(status_code=400, detail="Target section does not belong to target grade")
+        raise BadRequestError("Target section does not belong to target grade")
 
     effective_date = payload.effective_date or date.today()
 
@@ -359,7 +341,7 @@ def promote_student(
 def get_section_students(section_id: uuid.UUID, db: Session) -> SectionStudentsResponse:
     section = db.get(Section, section_id)
     if not section:
-        raise HTTPException(status_code=404, detail="Section not found")
+        raise NotFoundError("Section not found")
 
     grade = db.get(Grade, section.grade_id)
 
@@ -401,7 +383,7 @@ def get_section_students(section_id: uuid.UUID, db: Session) -> SectionStudentsR
 def get_grade_students(grade_id: uuid.UUID, db: Session) -> list[EnrolledStudentItem]:
     grade = db.get(Grade, grade_id)
     if not grade:
-        raise HTTPException(status_code=404, detail="Grade not found")
+        raise NotFoundError("Grade not found")
 
     enrollments = db.execute(
         select(StudentEnrollment).where(
@@ -433,7 +415,7 @@ def get_grade_students(grade_id: uuid.UUID, db: Session) -> list[EnrolledStudent
 def get_student_enrollments(student_id: uuid.UUID, db: Session) -> list[StudentEnrollmentHistoryItem]:
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     enrollments = db.execute(
         select(StudentEnrollment).where(
@@ -683,18 +665,18 @@ def bulk_enroll_students(
     # 1. Verify Grade, Section and Academic Year
     grade = db.get(Grade, payload.grade_id)
     if not grade or grade.status != "active":
-        raise HTTPException(status_code=400, detail="Target grade not found or inactive")
+        raise BadRequestError("Target grade not found or inactive")
 
     section = db.get(Section, payload.section_id)
     if not section or section.status != "active":
-        raise HTTPException(status_code=400, detail="Target section not found or inactive")
+        raise BadRequestError("Target section not found or inactive")
 
     if section.grade_id != grade.id:
-        raise HTTPException(status_code=400, detail=f"Section '{section.name}' does not belong to grade '{grade.name}'")
+        raise BadRequestError(f"Section '{section.name}' does not belong to grade '{grade.name}'")
 
     year = db.get(AcademicYear, payload.academic_year_id)
     if not year or year.status != "active":
-        raise HTTPException(status_code=400, detail="Academic year not found or inactive")
+        raise BadRequestError("Academic year not found or inactive")
 
     # 2. Capacity Check (Atomic All-or-Nothing)
     if section.class_capacity is not None:
@@ -706,10 +688,7 @@ def bulk_enroll_students(
         ).scalar_one()
         available_seats = section.class_capacity - current_enrolled
         if len(payload.student_ids) > available_seats:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cannot enroll {len(payload.student_ids)} students. Section '{section.name}' has only {available_seats} available seat(s) (capacity: {section.class_capacity}, current: {current_enrolled}).",
-            )
+            raise BadRequestError(f"Cannot enroll {len(payload.student_ids)} students. Section '{section.name}' has only {available_seats} available seat(s) (capacity: {section.class_capacity}, current: {current_enrolled}).")
 
     # 3. Duplicate Active Enrollment Check
     conflicts = db.execute(
@@ -724,10 +703,7 @@ def bulk_enroll_students(
     if conflicts:
         names = ", ".join(f"{c[0]} {c[1]} ({c[2]})" for c in conflicts[:3])
         more = f" and {len(conflicts) - 3} others" if len(conflicts) > 3 else ""
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"The following student(s) already have an active enrollment for {year.name}: {names}{more}",
-        )
+        raise BadRequestError(f"The following student(s) already have an active enrollment for {year.name}: {names}{more}")
 
     # 4. Sequential roll number start
     max_roll = db.execute(
@@ -744,7 +720,7 @@ def bulk_enroll_students(
     for st_id in payload.student_ids:
         st = db.get(Student, st_id)
         if not st or st.status != "active":
-            raise HTTPException(status_code=400, detail=f"Student ID {st_id} is invalid or inactive")
+            raise BadRequestError(f"Student ID {st_id} is invalid or inactive")
 
         current_roll += 1
         enrollment = StudentEnrollment(
@@ -799,18 +775,18 @@ def execute_student_transfer(
     """Transfer student between sections or grades, creating an immutable audit record."""
     student = db.get(Student, payload.student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     target_section = db.get(Section, payload.target_section_id)
     if not target_section or target_section.status != "active":
-        raise HTTPException(status_code=400, detail="Target section not found or inactive")
+        raise BadRequestError("Target section not found or inactive")
 
     target_grade = db.get(Grade, payload.target_grade_id or target_section.grade_id)
     if not target_grade or target_grade.status != "active":
-        raise HTTPException(status_code=400, detail="Target grade not found or inactive")
+        raise BadRequestError("Target grade not found or inactive")
 
     if target_section.grade_id != target_grade.id:
-        raise HTTPException(status_code=400, detail=f"Target section '{target_section.name}' does not belong to grade '{target_grade.name}'")
+        raise BadRequestError(f"Target section '{target_section.name}' does not belong to grade '{target_grade.name}'")
 
     # Locate current active enrollment
     active_enrollment = db.execute(
@@ -821,10 +797,10 @@ def execute_student_transfer(
     ).scalars().first()
 
     if not active_enrollment:
-        raise HTTPException(status_code=400, detail="Student does not have an active enrollment to transfer from")
+        raise BadRequestError("Student does not have an active enrollment to transfer from")
 
     if active_enrollment.section_id == target_section.id:
-        raise HTTPException(status_code=400, detail="Student is already actively enrolled in this section")
+        raise BadRequestError("Student is already actively enrolled in this section")
 
     # Check target capacity
     if target_section.class_capacity is not None:
@@ -835,10 +811,7 @@ def execute_student_transfer(
             )
         ).scalar_one()
         if target_count >= target_section.class_capacity:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Target section '{target_section.name}' is full (capacity: {target_section.class_capacity})",
-            )
+            raise BadRequestError(f"Target section '{target_section.name}' is full (capacity: {target_section.class_capacity})")
 
     transfer_date = payload.transfer_date or date.today()
     target_year_id = payload.target_academic_year_id or active_enrollment.academic_year_id
@@ -1001,19 +974,19 @@ def preview_academic_promotions(
     """Preview students eligible for promotion across academic years with exam result indicators."""
     source_grade = db.get(Grade, payload.source_grade_id)
     if not source_grade:
-        raise HTTPException(status_code=404, detail="Source grade not found")
+        raise NotFoundError("Source grade not found")
 
     target_grade = db.get(Grade, payload.target_grade_id)
     if not target_grade:
-        raise HTTPException(status_code=404, detail="Target grade not found")
+        raise NotFoundError("Target grade not found")
 
     source_year = db.get(AcademicYear, payload.source_academic_year_id)
     if not source_year:
-        raise HTTPException(status_code=404, detail="Source academic year not found")
+        raise NotFoundError("Source academic year not found")
 
     target_year = db.get(AcademicYear, payload.target_academic_year_id)
     if not target_year:
-        raise HTTPException(status_code=404, detail="Target academic year not found")
+        raise NotFoundError("Target academic year not found")
 
     # Target Sections & Capacities
     target_sections_db = db.execute(
@@ -1118,11 +1091,11 @@ def execute_academic_promotions(
     """Execute batch academic year promotions, retentions, or withdrawals."""
     target_grade = db.get(Grade, payload.target_grade_id)
     if not target_grade:
-        raise HTTPException(status_code=404, detail="Target grade not found")
+        raise NotFoundError("Target grade not found")
 
     target_year = db.get(AcademicYear, payload.target_academic_year_id)
     if not target_year or target_year.status != "active":
-        raise HTTPException(status_code=400, detail="Target academic year not found or inactive")
+        raise BadRequestError("Target academic year not found or inactive")
 
     effective_date = payload.effective_date or date.today()
     promoted_count = 0
@@ -1144,10 +1117,10 @@ def execute_academic_promotions(
 
         if dec.action == "PROMOTE":
             if not dec.target_section_id:
-                raise HTTPException(status_code=400, detail=f"Target section must be specified for student {st.student_code}")
+                raise BadRequestError(f"Target section must be specified for student {st.student_code}")
             sec = db.get(Section, dec.target_section_id)
             if not sec or sec.status != "active":
-                raise HTTPException(status_code=400, detail=f"Target section not found for student {st.student_code}")
+                raise BadRequestError(f"Target section not found for student {st.student_code}")
 
             if active_enrollment:
                 active_enrollment.status = "PROMOTED"
@@ -1212,7 +1185,7 @@ def execute_academic_promotions(
                 rep_sec_id = dec.target_section_id
 
             if not rep_sec_id:
-                raise HTTPException(status_code=400, detail=f"Target section must be specified for repeating student {st.student_code}")
+                raise BadRequestError(f"Target section must be specified for repeating student {st.student_code}")
 
             sec = db.get(Section, rep_sec_id)
             rep_grade = db.get(Grade, rep_grade_id)
@@ -1286,7 +1259,7 @@ def get_enhanced_student_enrollments(
     """Retrieve complete chronological student enrollment and transfer history with Class Teacher."""
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     enrollments = db.execute(
         select(StudentEnrollment).where(

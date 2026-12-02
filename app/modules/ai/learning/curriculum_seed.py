@@ -1,5 +1,4 @@
 import logging
-import uuid
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 

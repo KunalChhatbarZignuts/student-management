@@ -1,12 +1,11 @@
 import datetime as dt
 import json
 import logging
-import os
 import re
 import uuid
 from typing import Any, AsyncGenerator
 
-from sqlalchemy import select, desc
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.ai.assistant.models import AIStudentConversation, AIStudentMessage, MessageSender
@@ -1177,3 +1176,271 @@ Format equations with KaTeX ($...$).
 
     # Done event
     yield f"event: done\ndata: {json.dumps({'message_id': asst_msg_id, 'action_links': action_links, 'tools_used': tools_used})}\n\n"
+
+
+def get_starter_suggestions() -> list[dict[str, str]]:
+    """Return contextual starter prompt cards for the student assistant UI."""
+    return [
+        {
+            "id": "sug-1",
+            "label": "Next Class & Teacher",
+            "prompt": "What is my next class and who is teaching?",
+            "category": "TIMETABLE",
+            "icon": "Schedule",
+        },
+        {
+            "id": "sug-2",
+            "label": "Weekly Timetable",
+            "prompt": "Show my complete timetable for today.",
+            "category": "TIMETABLE",
+            "icon": "CalendarToday",
+        },
+        {
+            "id": "sug-3",
+            "label": "Attendance Summary",
+            "prompt": "What is my attendance percentage and how many days was I absent?",
+            "category": "ATTENDANCE",
+            "icon": "CheckCircle",
+        },
+        {
+            "id": "sug-4",
+            "label": "Upcoming Exams",
+            "prompt": "When is my next examination and what is the schedule?",
+            "category": "EXAMS",
+            "icon": "Quiz",
+        },
+        {
+            "id": "sug-5",
+            "label": "Report Card & Marks",
+            "prompt": "Show my recent examination results and grades.",
+            "category": "RESULTS",
+            "icon": "Grade",
+        },
+        {
+            "id": "sug-6",
+            "label": "School Calendar & Holidays",
+            "prompt": "Is tomorrow a holiday and when is the next school break?",
+            "category": "CALENDAR",
+            "icon": "EventBusy",
+        },
+        {
+            "id": "sug-7",
+            "label": "Tuition Fees Status",
+            "prompt": "How much tuition fee is pending for this term?",
+            "category": "FEES",
+            "icon": "Payment",
+        },
+        {
+            "id": "sug-8",
+            "label": "Science Concept Explainer",
+            "prompt": "Explain Newton's third law of motion with a real-world example.",
+            "category": "ACADEMIC",
+            "icon": "AutoAwesome",
+        },
+    ]
+
+
+def get_conversation_detail_or_404(
+    student_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    db: Session,
+):
+    from app.core.exceptions import NotFoundError
+
+    detail = get_conversation_detail(student_id, conversation_id, db)
+    if not detail:
+        raise NotFoundError("Conversation not found")
+    return detail
+
+
+def rename_conversation_or_404(
+    student_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    title: str,
+    db: Session,
+) -> dict[str, str]:
+    from app.core.exceptions import NotFoundError
+
+    if not rename_conversation(student_id, conversation_id, title, db):
+        raise NotFoundError("Conversation not found")
+    return {"status": "renamed", "title": title}
+
+
+def delete_conversation_or_404(
+    student_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    db: Session,
+) -> dict[str, str]:
+    from app.core.exceptions import NotFoundError
+
+    if not delete_conversation(student_id, conversation_id, db):
+        raise NotFoundError("Conversation not found")
+    return {"status": "deleted"}
+
+
+def dispatch_assistant_insights(
+    *,
+    insight_type: str,
+    student: Student,
+    subject: str | None,
+    topic: str | None,
+    interests: str | None,
+    db: Session,
+):
+    from app.core.exceptions import BadRequestError
+    from app.modules.ai.assistant.interactive_service import ai_interactive_service
+    from app.modules.ai.assistant.proactive_service import ai_proactive_service
+    from app.modules.ai.assistant.schemas import SuggestionCard
+    from app.modules.ai.learning import academic_service as ai_academic_service
+
+    t = insight_type.lower().strip()
+    if t in ("briefing", "morning-briefing"):
+        return ai_proactive_service.generate_morning_briefing(db, student.id)
+    if t in ("daily-challenge", "challenge"):
+        return ai_proactive_service.get_daily_challenge(db, student.id)
+    if t in ("career-discovery", "career", "careers"):
+        return ai_proactive_service.discover_career_pathways(db=db, student_id=student.id, interests=interests)
+    if t in ("exam-prep", "examprep", "prep"):
+        return ai_academic_service.generate_exam_prep_plan(student=student, subject_name=subject, db=db)
+    if t in ("concept-map", "conceptmap"):
+        grade = getattr(student, "class_name", "Grade 10")
+        return ai_interactive_service.generate_concept_map(topic=topic or "Photosynthesis", subject=subject, grade_level=grade)
+    if t in ("class-notes", "notes", "lecture-notes"):
+        return ai_interactive_service.generate_class_topic_notes(db=db, student_id=student.id, subject_name=subject)
+    if t in ("suggestions", "prompts"):
+        return [SuggestionCard(**card) for card in get_starter_suggestions()]
+
+    raise BadRequestError(
+        f"Unknown insight type '{insight_type}'. Valid types: briefing, daily-challenge, career-discovery, exam-prep, concept-map, class-notes, suggestions",
+    )
+
+
+def dispatch_assistant_action(
+    *,
+    action: str,
+    payload: dict[str, Any] | None,
+    student: Student,
+):
+    from app.core.exceptions import BadRequestError
+    from app.modules.ai.assistant.interactive_service import ai_interactive_service
+    from app.modules.ai.learning import academic_service as ai_academic_service
+
+    act = action.lower().strip()
+    data = payload or {}
+
+    if act in ("quiz_generate", "generate_quiz"):
+        return ai_academic_service.generate_quiz(
+            subject_name=data.get("subject_name", "Mathematics"),
+            chapter_title=data.get("chapter_title"),
+            difficulty=data.get("difficulty", "MEDIUM"),
+            question_count=int(data.get("question_count", 5)),
+        )
+    if act in ("quiz_evaluate", "evaluate_quiz"):
+        return ai_academic_service.evaluate_quiz(
+            quiz_id=data.get("quiz_id", ""),
+            answers=data.get("answers", {}),
+        )
+    if act in ("flashcards", "flashcards_generate", "generate_flashcards"):
+        return ai_academic_service.generate_flashcards(
+            subject_name=data.get("subject_name", "Science"),
+            chapter_title=data.get("chapter_title"),
+            card_count=int(data.get("card_count", 4)),
+        )
+    if act in ("homework_hint", "solve_homework"):
+        grade = getattr(student, "class_name", "Grade 10")
+        return ai_academic_service.solve_homework_socratic(
+            problem_text=data.get("problem_text", ""),
+            grade_level=grade,
+        )
+    if act in ("language_eval", "evaluate_language", "grammar_eval"):
+        grade = data.get("target_grade_level") or getattr(student, "class_name", "Grade 10")
+        return ai_interactive_service.evaluate_grammar(
+            student_text=data.get("student_text", ""),
+            student_grade=grade,
+        )
+    if act in ("debate_round", "progress_debate"):
+        return ai_interactive_service.progress_debate_round(
+            topic=data.get("topic", "Artificial Intelligence in Education"),
+            stance=data.get("stance", "affirmative"),
+            current_round=int(data.get("current_round", 1)),
+            student_argument=data.get("student_argument", ""),
+        )
+
+    raise BadRequestError(
+        f"Unknown action '{action}'. Supported actions: quiz_generate, quiz_evaluate, flashcards, homework_hint, language_eval, debate_round",
+    )
+
+
+def analyze_uploaded_image_question(
+    *,
+    student: Student,
+    content_type: str | None,
+    filename: str | None,
+    contents: bytes,
+):
+    from app.core.exceptions import BadRequestError
+    from app.modules.ai.learning import academic_service as ai_academic_service
+
+    allowed_types = ["image/jpeg", "image/png", "image/webp"]
+    if content_type not in allowed_types:
+        raise BadRequestError(
+            f"Unsupported image type '{content_type}'. Please upload a PNG, JPEG, or WebP picture.",
+        )
+    if len(contents) == 0:
+        raise BadRequestError("Uploaded file is empty (0 bytes). Please upload a valid image.")
+    if len(contents) > 10 * 1024 * 1024:
+        raise BadRequestError("File size exceeds maximum limit of 10MB.")
+
+    grade = getattr(student, "class_name", "Grade 10")
+    return ai_academic_service.analyze_image_question(
+        image_bytes=contents,
+        filename=filename or "uploaded_problem.png",
+        student_grade=grade,
+    )
+
+
+def summarize_uploaded_document(
+    *,
+    student: Student,
+    filename: str | None,
+    contents: bytes,
+):
+    from app.core.exceptions import BadRequestError
+    from app.modules.ai.learning import academic_service as ai_academic_service
+
+    allowed_exts = [".pdf", ".txt", ".md"]
+    fname = (filename or "notes.txt").lower()
+    if not any(fname.endswith(ext) for ext in allowed_exts):
+        raise BadRequestError(
+            "Unsupported document format. Allowed formats are PDF (.pdf), Text (.txt), and Markdown (.md).",
+        )
+    if len(contents) == 0:
+        raise BadRequestError("Uploaded document is empty (0 bytes). Please upload a valid document.")
+    if len(contents) > 10 * 1024 * 1024:
+        raise BadRequestError("Document size exceeds 10MB limit.")
+
+    grade = getattr(student, "class_name", "Grade 10")
+    return ai_academic_service.summarize_document(
+        doc_bytes=contents,
+        filename=filename or "study_material.pdf",
+        student_grade=grade,
+    )
+
+
+def transcribe_uploaded_audio(
+    *,
+    content_type: str | None,
+    audio_bytes: bytes,
+):
+    from app.core.exceptions import BadRequestError
+    from app.modules.ai.learning import academic_service as ai_academic_service
+
+    if not audio_bytes or len(audio_bytes) == 0:
+        raise BadRequestError("Uploaded audio recording is empty (0 bytes).")
+    if len(audio_bytes) > 25 * 1024 * 1024:
+        raise BadRequestError("Audio file size exceeds 25MB limit.")
+
+    return ai_academic_service.transcribe_audio_speech(
+        audio_bytes=audio_bytes,
+        mime_type=content_type or "audio/webm",
+    )

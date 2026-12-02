@@ -1,28 +1,21 @@
 import datetime as dt
 import logging
 import uuid
-from typing import Any
-from sqlalchemy import select, and_, desc
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.students.models import Student
 from app.modules.academics.classroom_models import Subject
-from app.modules.academics.structure_models import StudentEnrollment
 from app.modules.ai.learning.models import (
     SubjectChapter,
     ChapterTopic,
     AITopicMastery,
     TopicMasteryLevel,
-    RecommendationPriority,
-    RecommendationStatus,
 )
 from app.modules.ai.learning.dtos import LearningRecommendationDTO
 from app.modules.ai.learning.schemas import (
     SubjectPerformanceSummary,
     SubjectLearningDetail,
-    ChapterDetail,
-    TopicDetail,
-    RecommendationResponse,
     TopicMasteryItemResponse,
     TopicMasteryMatrixResponse,
 )

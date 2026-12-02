@@ -2,8 +2,8 @@ import datetime as dt
 import logging
 import uuid
 from typing import Any
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
+from app.core.exceptions import BadRequestError, NotFoundError
 from app.modules.students.models import Student
 from app.modules.ai.learning.schemas import StudySessionResponse
 
@@ -31,7 +31,7 @@ def start_study_session(
 ) -> StudySessionResponse:
     existing = get_active_study_session(student.id, db)
     if existing:
-        raise HTTPException(status_code=400, detail="A study session is already running.")
+        raise BadRequestError("A study session is already running.")
 
     now = dt.datetime.now(dt.timezone.utc)
     session = StudySessionResponse(
@@ -54,7 +54,7 @@ def pause_study_session(student: Student, session_id: uuid.UUID, db: Session = N
         session.status = "PAUSED"
         session.paused_at = dt.datetime.now(dt.timezone.utc)
         return session
-    raise HTTPException(status_code=404, detail="Active session not found")
+    raise NotFoundError("Active session not found")
 
 
 def resume_study_session(student: Student, session_id: uuid.UUID, db: Session = None) -> StudySessionResponse:
@@ -63,7 +63,7 @@ def resume_study_session(student: Student, session_id: uuid.UUID, db: Session = 
         session.status = "ACTIVE"
         session.paused_at = None
         return session
-    raise HTTPException(status_code=404, detail="Active session not found")
+    raise NotFoundError("Active session not found")
 
 
 def finish_study_session(

@@ -1,12 +1,10 @@
 import uuid
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, get_db, require_roles
-from app.modules.students.parent_models import Parent, ParentStudentLink
-from app.modules.students.models import Student
-from app.modules.auth.models import User, UserRole
+from app.core.constants import UserRole
+from app.dependencies import get_current_user, get_db, require_roles
+from app.modules.users.models import User
 from app.modules.fees.schemas import (
     FeeCalculationRequest,
     FeeCalculationResponse,
@@ -233,51 +231,6 @@ def get_assignment_detail(
     return fee_service.get_student_fee_assignment_detail(assignment_id, db)
 
 
-# ==========================================
-# Helpers for Student / Parent Access Control
-# ==========================================
-
-def _get_student_for_user(user_id: uuid.UUID, db: Session) -> Student:
-    student = db.execute(select(Student).where(Student.user_id == user_id)).scalar_one_or_none()
-    if not student:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student profile not found for this user account",
-        )
-    return student
-
-
-def _verify_parent_access(parent_user_id: uuid.UUID, student_id: uuid.UUID, db: Session) -> Student:
-    parent = db.execute(select(Parent).where(Parent.user_id == parent_user_id)).scalar_one_or_none()
-    if not parent:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Parent profile not found for this account",
-        )
-
-    link = db.execute(
-        select(ParentStudentLink).where(
-            ParentStudentLink.parent_id == parent.id,
-            ParentStudentLink.student_id == student_id,
-        )
-    ).scalar_one_or_none()
-
-    if not link:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to access this child's fee records",
-        )
-
-    student = db.get(Student, student_id)
-    if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
-    return student
-
-
-# ==========================================
-# Online Payment Endpoints
-# ==========================================
-
 @router.post(
     "/fees/payments/create-order",
     response_model=PaymentOrderResponse,
@@ -295,32 +248,7 @@ def create_payment_order(
     db: Session = Depends(get_db),
 ):
     """Create a gateway payment order for an installment."""
-    if current_user.role == UserRole.STUDENT.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Students are not authorized to make fee payments.",
-        )
-
-    student_id = None
-    parent_id = None
-    if current_user.role == UserRole.PARENT.value:
-        parent = db.execute(select(Parent).where(Parent.user_id == current_user.id)).scalar_one_or_none()
-        if parent:
-            parent_id = parent.id
-        installment = db.get(fee_service.FeeInstallment, payload.installment_id)
-        if not installment or not installment.assignment:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Installment not found")
-        student = _verify_parent_access(current_user.id, installment.assignment.student_id, db)
-        student_id = student.id
-    elif current_user.role in (UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value):
-        installment = db.get(fee_service.FeeInstallment, payload.installment_id)
-        if not installment or not installment.assignment:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Installment not found")
-        student_id = installment.assignment.student_id
-    else:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized")
-
-    return fee_service.create_payment_order(payload, student_id, db, parent_id=parent_id)
+    return fee_service.create_payment_order_for_user(payload, current_user, db)
 
 
 @router.post(
@@ -406,15 +334,7 @@ def get_my_fee_schedule(
     db: Session = Depends(get_db),
 ):
     """Student portal: view full assigned fee schedule (Students restricted per school policy)."""
-    if current_user.role == UserRole.STUDENT.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Students are not authorized to access fee schedules.",
-        )
-    if current_user.role not in (UserRole.PARENT.value, UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized")
-    student = _get_student_for_user(current_user.id, db)
-    return fee_service.get_student_portal_fee_schedule(student.id, db)
+    return fee_service.get_student_fee_schedule_for_user(current_user, db)
 
 
 @router.get(
@@ -427,8 +347,7 @@ def get_child_fee_schedule(
     db: Session = Depends(get_db),
 ):
     """Parent portal: view linked child's fee schedule, installments, and receipts."""
-    student = _verify_parent_access(current_user.id, student_id, db)
-    return fee_service.get_student_portal_fee_schedule(student.id, db)
+    return fee_service.get_child_fee_schedule_for_parent(current_user.id, student_id, db)
 
 
 @router.get(
@@ -441,19 +360,7 @@ def get_fee_receipt(
     db: Session = Depends(get_db),
 ):
     """View payment receipt details by receipt number."""
-    if current_user.role == UserRole.STUDENT.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Students are not authorized to view fee receipts.",
-        )
-
-    receipt = fee_service.get_fee_receipt_detail(receipt_number, db)
-
-    # Permission check for parents
-    if current_user.role == UserRole.PARENT.value:
-        _verify_parent_access(current_user.id, receipt.student_id, db)
-
-    return receipt
+    return fee_service.get_fee_receipt_for_user(receipt_number, current_user, db)
 
 
 # ==========================================

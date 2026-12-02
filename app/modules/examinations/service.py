@@ -3,25 +3,22 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError
+from sqlalchemy.orm import Session
 
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
 from app.modules.academics.calendar_models import SchoolHoliday
 from app.modules.academics.classroom_models import Subject, TeacherAssignment
 from app.modules.examinations.models import (
     ExamStatus,
-    ExamType,
     Examination,
     ExaminationSchedule,
     GradingScale,
     MarksStatus,
-    ResultStatus,
     StudentExamMark,
     StudentExamResult,
 )
-from app.modules.students.parent_models import ParentStudentLink
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
 from app.modules.examinations.schemas import (
@@ -121,7 +118,7 @@ def create_grading_tier(payload: GradingScaleCreate, db: Session) -> GradingScal
         select(GradingScale).where(GradingScale.name == payload.name, GradingScale.grade == payload.grade)
     ).scalars().first()
     if existing:
-        raise HTTPException(status_code=400, detail=f"Grade tier '{payload.grade}' already exists for scale '{payload.name}'")
+        raise BadRequestError(f"Grade tier '{payload.grade}' already exists for scale '{payload.name}'")
 
     tier = GradingScale(**payload.model_dump())
     db.add(tier)
@@ -137,10 +134,10 @@ def create_grading_tier(payload: GradingScaleCreate, db: Session) -> GradingScal
 def create_examination(payload: ExaminationCreate, db: Session) -> ExaminationResponse:
     year = db.get(AcademicYear, payload.academic_year_id)
     if not year:
-        raise HTTPException(status_code=404, detail="Academic year not found")
+        raise NotFoundError("Academic year not found")
 
     if payload.end_date < payload.start_date:
-        raise HTTPException(status_code=400, detail="Examination end_date cannot be earlier than start_date")
+        raise BadRequestError("Examination end_date cannot be earlier than start_date")
 
     ensure_default_grading_scale(db)
 
@@ -182,23 +179,23 @@ def list_examinations(
 def get_examination(examination_id: uuid.UUID, db: Session) -> ExaminationResponse:
     exam = db.get(Examination, examination_id)
     if not exam:
-        raise HTTPException(status_code=404, detail="Examination not found")
+        raise NotFoundError("Examination not found")
     return _build_examination_response(exam, db)
 
 
 def update_examination(examination_id: uuid.UUID, payload: ExaminationUpdate, db: Session) -> ExaminationResponse:
     exam = db.get(Examination, examination_id)
     if not exam:
-        raise HTTPException(status_code=404, detail="Examination not found")
+        raise NotFoundError("Examination not found")
 
     data = payload.model_dump(exclude_unset=True)
     if "start_date" in data and "end_date" in data:
         if data["end_date"] < data["start_date"]:
-            raise HTTPException(status_code=400, detail="end_date cannot be earlier than start_date")
+            raise BadRequestError("end_date cannot be earlier than start_date")
     elif "start_date" in data and data["start_date"] > exam.end_date:
-        raise HTTPException(status_code=400, detail="start_date cannot be later than current end_date")
+        raise BadRequestError("start_date cannot be later than current end_date")
     elif "end_date" in data and data["end_date"] < exam.start_date:
-        raise HTTPException(status_code=400, detail="end_date cannot be earlier than current start_date")
+        raise BadRequestError("end_date cannot be earlier than current start_date")
 
     for k, v in data.items():
         setattr(exam, k, v)
@@ -211,9 +208,9 @@ def update_examination(examination_id: uuid.UUID, payload: ExaminationUpdate, db
 def delete_examination(examination_id: uuid.UUID, db: Session) -> None:
     exam = db.get(Examination, examination_id)
     if not exam:
-        raise HTTPException(status_code=404, detail="Examination not found")
+        raise NotFoundError("Examination not found")
     if exam.status == ExamStatus.COMPLETED.value:
-        raise HTTPException(status_code=400, detail="Completed examinations cannot be deleted")
+        raise BadRequestError("Completed examinations cannot be deleted")
     db.delete(exam)
     db.commit()
 
@@ -296,39 +293,36 @@ def _build_examination_response(exam: Examination, db: Session) -> ExaminationRe
 def create_schedule_slot(payload: ExaminationScheduleCreate, db: Session) -> ExaminationScheduleResponse:
     exam = db.get(Examination, payload.examination_id)
     if not exam:
-        raise HTTPException(status_code=404, detail="Examination not found")
+        raise NotFoundError("Examination not found")
 
     grade = db.get(Grade, payload.grade_id)
     if not grade:
-        raise HTTPException(status_code=404, detail="Grade not found")
+        raise NotFoundError("Grade not found")
 
     section = db.get(Section, payload.section_id)
     if not section:
-        raise HTTPException(status_code=404, detail="Section not found")
+        raise NotFoundError("Section not found")
 
     if section.grade_id != grade.id:
-        raise HTTPException(status_code=400, detail="Section does not belong to the selected Grade")
+        raise BadRequestError("Section does not belong to the selected Grade")
 
     subject = db.get(Subject, payload.subject_id)
     if not subject:
-        raise HTTPException(status_code=404, detail="Subject not found")
+        raise NotFoundError("Subject not found")
 
     # 1. Date window validation
     if not (exam.start_date <= payload.exam_date <= exam.end_date):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Exam date {payload.exam_date} must be within examination period ({exam.start_date} to {exam.end_date})",
-        )
+        raise BadRequestError(f"Exam date {payload.exam_date} must be within examination period ({exam.start_date} to {exam.end_date})")
 
     # 2. Timing validation
     if payload.end_time <= payload.start_time:
-        raise HTTPException(status_code=400, detail="End time must be after start time")
+        raise BadRequestError("End time must be after start time")
 
     if payload.max_marks <= 0:
-        raise HTTPException(status_code=400, detail="Maximum marks must be greater than 0")
+        raise BadRequestError("Maximum marks must be greater than 0")
 
     if payload.pass_marks > payload.max_marks:
-        raise HTTPException(status_code=400, detail="Passing marks cannot exceed maximum marks")
+        raise BadRequestError("Passing marks cannot exceed maximum marks")
 
     # 3. Holiday conflict check
     _check_holiday_conflict(payload.exam_date, payload.grade_id, payload.section_id, db)
@@ -342,10 +336,7 @@ def create_schedule_slot(payload: ExaminationScheduleCreate, db: Session) -> Exa
         )
     ).scalars().first()
     if existing_dup:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"An examination schedule for {subject.name} already exists for this section in this examination",
-        )
+        raise ConflictError(f"An examination schedule for {subject.name} already exists for this section in this examination")
 
     # 5. Overlapping time clash for the same section
     time_clash = db.execute(
@@ -370,10 +361,7 @@ def create_schedule_slot(payload: ExaminationScheduleCreate, db: Session) -> Exa
         )
     ).scalars().first()
     if time_clash:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Schedule conflict: Section already has an exam scheduled on {payload.exam_date} between {time_clash.start_time.strftime('%H:%M')} and {time_clash.end_time.strftime('%H:%M')}",
-        )
+        raise ConflictError(f"Schedule conflict: Section already has an exam scheduled on {payload.exam_date} between {time_clash.start_time.strftime('%H:%M')} and {time_clash.end_time.strftime('%H:%M')}")
 
     sched = ExaminationSchedule(
         examination_id=payload.examination_id,
@@ -420,7 +408,7 @@ def update_schedule_slot(
 ) -> ExaminationScheduleResponse:
     sched = db.get(ExaminationSchedule, schedule_id)
     if not sched:
-        raise HTTPException(status_code=404, detail="Examination schedule not found")
+        raise NotFoundError("Examination schedule not found")
 
     data = payload.model_dump(exclude_unset=True)
 
@@ -429,14 +417,11 @@ def update_schedule_slot(
     new_end = data.get("end_time", sched.end_time)
 
     if new_end <= new_start:
-        raise HTTPException(status_code=400, detail="End time must be after start time")
+        raise BadRequestError("End time must be after start time")
 
     exam = sched.examination
     if not (exam.start_date <= new_date <= exam.end_date):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Exam date {new_date} must be within examination period ({exam.start_date} to {exam.end_date})",
-        )
+        raise BadRequestError(f"Exam date {new_date} must be within examination period ({exam.start_date} to {exam.end_date})")
 
     if "exam_date" in data:
         _check_holiday_conflict(new_date, sched.grade_id, sched.section_id, db)
@@ -456,10 +441,7 @@ def update_schedule_slot(
         )
     ).scalars().first()
     if clash:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Schedule conflict on {new_date} with existing slot {clash.start_time.strftime('%H:%M')}-{clash.end_time.strftime('%H:%M')}",
-        )
+        raise ConflictError(f"Schedule conflict on {new_date} with existing slot {clash.start_time.strftime('%H:%M')}-{clash.end_time.strftime('%H:%M')}")
 
     for k, v in data.items():
         setattr(sched, k, v)
@@ -472,7 +454,7 @@ def update_schedule_slot(
 def delete_schedule_slot(schedule_id: uuid.UUID, db: Session) -> None:
     sched = db.get(ExaminationSchedule, schedule_id)
     if not sched:
-        raise HTTPException(status_code=404, detail="Examination schedule not found")
+        raise NotFoundError("Examination schedule not found")
 
     has_published = db.execute(
         select(func.count(StudentExamMark.id)).where(
@@ -481,10 +463,7 @@ def delete_schedule_slot(schedule_id: uuid.UUID, db: Session) -> None:
         )
     ).scalar() or 0
     if has_published > 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot delete examination schedule slot with published results. Please unpublish results first.",
-        )
+        raise BadRequestError("Cannot delete examination schedule slot with published results. Please unpublish results first.")
 
     db.delete(sched)
     db.commit()
@@ -509,10 +488,7 @@ def _check_holiday_conflict(exam_date: dt.date, grade_id: uuid.UUID, section_id:
         is_section_match = section_id in app_sections
 
         if is_school_wide or is_grade_match or is_section_match:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Cannot schedule examination on {exam_date}: Official School Holiday declared ('{h.name}')",
-            )
+            raise ConflictError(f"Cannot schedule examination on {exam_date}: Official School Holiday declared ('{h.name}')")
 
 
 def _build_schedule_response(sched: ExaminationSchedule, db: Session) -> ExaminationScheduleResponse:
@@ -572,10 +548,7 @@ def verify_class_teacher_access(teacher_user_id: uuid.UUID, section_id: uuid.UUI
     """Verify that current user is the currently assigned Class Teacher of the section."""
     teacher = db.execute(select(Teacher).where(Teacher.user_id == teacher_user_id)).scalars().first()
     if not teacher:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Authenticated user is not registered as a teacher",
-        )
+        raise ForbiddenError("Authenticated user is not registered as a teacher")
 
     # Check active Class Teacher assignment
     assignment = db.execute(
@@ -588,10 +561,7 @@ def verify_class_teacher_access(teacher_user_id: uuid.UUID, section_id: uuid.UUI
     ).scalars().first()
 
     if not assignment:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: Only the assigned Class Teacher can conduct examinations and enter marks for this section.",
-        )
+        raise ForbiddenError("Forbidden: Only the assigned Class Teacher can conduct examinations and enter marks for this section.")
 
     return teacher
 
@@ -638,7 +608,7 @@ def get_schedule_roster(
 ) -> ScheduleRosterResponse:
     sched = db.get(ExaminationSchedule, schedule_id)
     if not sched:
-        raise HTTPException(status_code=404, detail="Examination schedule not found")
+        raise NotFoundError("Examination schedule not found")
 
     if not is_admin and teacher_user_id:
         verify_class_teacher_access(teacher_user_id, sched.section_id, db)
@@ -741,7 +711,7 @@ def save_schedule_marks(
 ) -> ScheduleRosterResponse:
     sched = db.get(ExaminationSchedule, schedule_id)
     if not sched:
-        raise HTTPException(status_code=404, detail="Examination schedule not found")
+        raise NotFoundError("Examination schedule not found")
 
     if not is_admin:
         verify_class_teacher_access(teacher_user_id, sched.section_id, db)
@@ -753,12 +723,9 @@ def save_schedule_marks(
     for item in payload.marks:
         if not item.is_absent and item.marks_obtained is not None:
             if item.marks_obtained < 0:
-                raise HTTPException(status_code=422, detail=f"Negative marks not allowed for student {item.student_id}")
+                raise ValidationError(f"Negative marks not allowed for student {item.student_id}")
             if item.marks_obtained > sched.max_marks:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Marks obtained ({item.marks_obtained}) cannot exceed maximum marks ({sched.max_marks})",
-                )
+                raise ValidationError(f"Marks obtained ({item.marks_obtained}) cannot exceed maximum marks ({sched.max_marks})")
 
     new_status = MarksStatus.SUBMITTED.value if is_submit else MarksStatus.DRAFT.value
 
@@ -799,7 +766,7 @@ def save_schedule_marks(
         else:
             # If already published, prevent teacher modification
             if record.status == MarksStatus.PUBLISHED.value:
-                raise HTTPException(status_code=400, detail="Cannot modify marks for published examinations")
+                raise BadRequestError("Cannot modify marks for published examinations")
             record.marks_obtained = score
             record.is_absent = item.is_absent
             record.grade = grade_val
@@ -878,7 +845,7 @@ def publish_results(
 ) -> int:
     exam = db.get(Examination, examination_id)
     if not exam:
-        raise HTTPException(status_code=404, detail="Examination not found")
+        raise NotFoundError("Examination not found")
 
     sched_query = select(ExaminationSchedule.id).where(ExaminationSchedule.examination_id == examination_id)
     if section_id:
@@ -924,7 +891,7 @@ def unpublish_results(
 ) -> int:
     exam = db.get(Examination, examination_id)
     if not exam:
-        raise HTTPException(status_code=404, detail="Examination not found")
+        raise NotFoundError("Examination not found")
 
     sched_query = select(ExaminationSchedule.id).where(ExaminationSchedule.examination_id == examination_id)
     if section_id:
@@ -962,7 +929,7 @@ def unpublish_results(
 def get_student_upcoming_schedules(student_id: uuid.UUID, db: Session) -> list[ExaminationScheduleResponse]:
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     section_id = student.current_section_id
     if not section_id:
@@ -1127,3 +1094,23 @@ def get_student_published_results(
         )
 
     return output
+
+
+def generate_student_report_card_pdf_for_exam(
+    student_id: uuid.UUID,
+    examination_id: uuid.UUID,
+    db: Session,
+) -> tuple[bytes, str]:
+    """Build report card PDF bytes and download filename for a student's published exam result."""
+    from app.integrations.pdf import generate_report_card_pdf
+
+    results = get_student_published_results(student_id, examination_id, db)
+    if not results:
+        raise NotFoundError("Published results not found for this examination")
+
+    pdf_bytes = generate_report_card_pdf(results[0])
+    filename = (
+        f"Report_Card_{results[0].student_name.replace(' ', '_')}_"
+        f"{results[0].exam_name.replace(' ', '_')}.pdf"
+    )
+    return pdf_bytes, filename

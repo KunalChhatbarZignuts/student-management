@@ -18,8 +18,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.modules.models
-from app.db.base import Base
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.database.base import Base
+from app.modules.users.models import User, UserRole, UserStatus
 from app.modules.students.models import Student
 from app.modules.ai.assistant import service as ai_assistant_service
 from app.modules.ai.assistant.hf_provider import hf_provider

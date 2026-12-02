@@ -1,17 +1,18 @@
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.core.config import settings
+from app.config import settings
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
 from app.modules.attendance.models import AttendanceAuditHistory, AttendanceRecord, AttendanceSession, AttendanceStatus
 from app.modules.academics.classroom_models import Subject, TeacherAssignment
 from app.modules.academics.structure_models import Grade, Section
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
+from app.modules.users.models import User
 from app.modules.attendance.schemas import (
     AttendanceBulkCreate,
     AttendanceRecordResponse,
@@ -34,16 +35,10 @@ def _verify_teacher_class_access(teacher_id: uuid.UUID, class_id: uuid.UUID, db:
         )
     ).scalars().first()
     if not assignment:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Class not found or not assigned to teacher",
-        )
+        raise NotFoundError("Class not found or not assigned to teacher")
     section = db.get(Section, class_id)
     if not section or section.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Class not found or inactive",
-        )
+        raise NotFoundError("Class not found or inactive")
     return section
 
 
@@ -60,7 +55,7 @@ def create_bulk_attendance(
     # 2. Verify subject exists
     subject = db.get(Subject, payload.subject_id)
     if not subject or subject.status != "active":
-        raise HTTPException(status_code=404, detail="Subject not found or inactive")
+        raise NotFoundError("Subject not found or inactive")
 
     # 3. Rule: cannot mark on a holiday or non-working day
     ay_record = db.execute(select(AcademicYear).where(AcademicYear.is_current.is_(True))).scalars().first()
@@ -74,18 +69,12 @@ def create_bulk_attendance(
             db=db,
         )
         if not status_info.is_working_day:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cannot mark attendance on a non-working day or holiday ({status_info.reason})",
-            )
+            raise BadRequestError(f"Cannot mark attendance on a non-working day or holiday ({status_info.reason})")
 
     # 4. Rule: cannot mark a future date
     today = datetime.now(timezone.utc).date()
     if payload.date > today:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot mark attendance for a future date",
-        )
+        raise BadRequestError("Cannot mark attendance for a future date")
 
     # 4. Rule: cannot mark twice for the same period (return 409)
     existing_session = db.execute(
@@ -97,10 +86,7 @@ def create_bulk_attendance(
         )
     ).scalar_one_or_none()
     if existing_session:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Attendance session already exists for date {payload.date} and period {payload.period}",
-        )
+        raise ConflictError(f"Attendance session already exists for date {payload.date} and period {payload.period}")
 
     # 5. Rule: all students in the payload must belong to that class and be active
     class_students = db.execute(
@@ -116,15 +102,9 @@ def create_bulk_attendance(
     payload_student_ids = set()
     for item in payload.records:
         if item.student_id not in valid_student_ids:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Student {item.student_id} does not belong to class {classroom.name}-{classroom.section} or is not active",
-            )
+            raise BadRequestError(f"Student {item.student_id} does not belong to class {classroom.name}-{classroom.section} or is not active")
         if item.student_id in payload_student_ids:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Duplicate student record in attendance submission: {item.student_id}",
-            )
+            raise BadRequestError(f"Duplicate student record in attendance submission: {item.student_id}")
         payload_student_ids.add(item.student_id)
 
     # 6. Atomic write: create session and records in one transaction
@@ -276,12 +256,12 @@ def update_attendance_session(
 ) -> AttendanceSessionResponse:
     session = db.get(AttendanceSession, session_id)
     if not session:
-        raise HTTPException(status_code=404, detail="Attendance session not found")
+        raise NotFoundError("Attendance session not found")
 
     # Enforce teacher ownership if not admin
     if not is_admin:
         if not teacher:
-            raise HTTPException(status_code=403, detail="Forbidden")
+            raise ForbiddenError("Forbidden")
         _verify_teacher_class_access(teacher.id, session.class_id, db)
 
     # Check edit window (30-minute grace window for teachers; settings.ATTENDANCE_EDIT_WINDOW_HOURS for admins)
@@ -291,15 +271,9 @@ def update_attendance_session(
     if not is_admin:
         grace_window = timedelta(minutes=settings.TEACHER_ATTENDANCE_GRACE_MINUTES)
         if now - created_at > grace_window or session.locked_at is not None:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Attendance edit window ({settings.TEACHER_ATTENDANCE_GRACE_MINUTES}m) has expired. Only administrators can modify locked records.",
-            )
+            raise ForbiddenError(f"Attendance edit window ({settings.TEACHER_ATTENDANCE_GRACE_MINUTES}m) has expired. Only administrators can modify locked records.")
     elif session.locked_at is not None and not is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Attendance session is locked and cannot be modified.",
-        )
+        raise ForbiddenError("Attendance session is locked and cannot be modified.")
 
     sec_id = session.section_id
     section = db.get(Section, sec_id) if sec_id else None
@@ -329,10 +303,7 @@ def update_attendance_session(
                     or existing_records[item.student_id].status != (item.status.value if isinstance(item.status, AttendanceStatus) else item.status)
                 )
                 if not has_item_remark:
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail="A non-empty correction remark is mandatory when amending roll call within the grace window.",
-                    )
+                    raise ValidationError("A non-empty correction remark is mandatory when amending roll call within the grace window.")
 
     # Update or insert, writing audit log for changes
     for item in payload.records:
@@ -439,7 +410,7 @@ def get_class_attendance_summary(
     classroom = _verify_teacher_class_access(teacher.id, class_id, db)
 
     if from_date > to_date:
-        raise HTTPException(status_code=400, detail="from_date must not be greater than to_date")
+        raise BadRequestError("from_date must not be greater than to_date")
 
     # Fetch all sessions in range
     sessions = db.execute(
@@ -599,7 +570,7 @@ def verify_teacher_section_access(teacher_id: uuid.UUID, section_id: uuid.UUID, 
     """Verifies that the teacher is actively assigned to this section or is its Grade Coordinator."""
     section = db.get(Section, section_id)
     if not section or section.status != "active":
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Section not found or inactive")
+        raise NotFoundError("Section not found or inactive")
 
     assignment = db.execute(
         select(TeacherAssignment).where(
@@ -613,10 +584,7 @@ def verify_teacher_section_access(teacher_id: uuid.UUID, section_id: uuid.UUID, 
     is_coord = grade and grade.coordinator_teacher_id == teacher_id
 
     if not assignment and not is_coord:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Operation forbidden: you are not assigned as a teacher for this section",
-        )
+        raise ForbiddenError("Operation forbidden: you are not assigned as a teacher for this section")
     return section
 
 
@@ -628,7 +596,7 @@ def get_section_roster(
     """Retrieve enrolled student roster for a section, annotated with approved leave status."""
     section = db.get(Section, section_id)
     if not section:
-        raise HTTPException(status_code=404, detail="Section not found")
+        raise NotFoundError("Section not found")
 
     enrollments = db.execute(
         select(StudentEnrollment)
@@ -689,7 +657,7 @@ def record_section_attendance(
     # 1. Permission check
     section = db.get(Section, section_id)
     if not section or section.status != "active":
-        raise HTTPException(status_code=404, detail="Section not found or inactive")
+        raise NotFoundError("Section not found or inactive")
 
     if teacher:
         verify_teacher_section_access(teacher.id, section_id, db)
@@ -711,18 +679,12 @@ def record_section_attendance(
             db=db,
         )
         if not status_info.is_working_day:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cannot mark attendance on a non-working day or holiday ({status_info.reason})",
-            )
+            raise BadRequestError(f"Cannot mark attendance on a non-working day or holiday ({status_info.reason})")
 
     # 3. Prevent future date
     today = datetime.now(timezone.utc).date()
     if payload.date > today:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot mark attendance for a future date",
-        )
+        raise BadRequestError("Cannot mark attendance for a future date")
 
     # 4. Strictly Daily Attendance: Prevent duplicate session for same section and date
     existing = db.execute(
@@ -733,10 +695,7 @@ def record_section_attendance(
     ).scalar_one_or_none()
 
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Daily attendance session already exists for Section {section.name} on {payload.date}",
-        )
+        raise ConflictError(f"Daily attendance session already exists for Section {section.name} on {payload.date}")
 
     # 4. Fetch enrolled students
     enrollments = db.execute(
@@ -1028,24 +987,21 @@ def edit_attendance_record(
 ) -> AttendanceRecordResponse:
     rec = db.get(AttendanceRecord, record_id)
     if not rec:
-        raise HTTPException(status_code=404, detail="Attendance record not found")
+        raise NotFoundError("Attendance record not found")
 
     session = rec.session
     if not session:
-        raise HTTPException(status_code=400, detail="Orphaned attendance record")
+        raise BadRequestError("Orphaned attendance record")
 
     # If teacher, verify authorization to section and 24h window
     if not is_admin:
         if not teacher:
-            raise HTTPException(status_code=403, detail="Not authorized")
+            raise ForbiddenError("Not authorized")
         verify_teacher_section_access(teacher.id, session.section_id, db)
         session_dt = datetime.combine(session.date, datetime.min.time(), tzinfo=timezone.utc)
         now = datetime.now(timezone.utc)
         if (now - session_dt) > timedelta(hours=24):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Teachers can only edit attendance within 24 hours of the session. Contact admin for older records.",
-            )
+            raise ForbiddenError("Teachers can only edit attendance within 24 hours of the session. Contact admin for older records.")
 
     prev_status = rec.status
     new_status = payload.status.value.upper()
@@ -1240,7 +1196,7 @@ def get_student_attendance_history(
 ) -> StudentAttendanceHistoryResponse:
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     enrollment = db.execute(
         select(StudentEnrollment).where(
@@ -1353,4 +1309,31 @@ def get_attendance_audit_history(
             )
         )
     return results
+
+
+def update_attendance_session_for_user(
+    session_id: uuid.UUID,
+    payload: AttendanceSessionUpdate,
+    current_user: User,
+    ip: str | None,
+    db: Session,
+) -> AttendanceSessionResponse:
+    """Resolve actor privileges/teacher profile and delegate attendance session edit."""
+    from app.core.constants import UserRole
+    from app.modules.teachers import service as teachers_service
+
+    is_admin = current_user.role in (UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value)
+    teacher = None
+    if current_user.role == UserRole.TEACHER.value:
+        teacher = teachers_service.get_teacher_by_user_id(db, current_user.id)
+
+    return update_attendance_session(
+        session_id=session_id,
+        payload=payload,
+        actor_user_id=current_user.id,
+        is_admin=is_admin,
+        teacher=teacher,
+        ip=ip,
+        db=db,
+    )
 

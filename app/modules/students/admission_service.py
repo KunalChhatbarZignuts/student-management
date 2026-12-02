@@ -1,15 +1,15 @@
 import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
-from fastapi import HTTPException, status
-
+from app.core.constants import UserRole, UserStatus
+from app.core.exceptions import BadRequestError, ConflictError, DomainException, NotFoundError
 from app.core.security import hash_password
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
 from app.modules.students.admission_models import Admission
 from app.modules.academics.classroom_models import TeacherAssignment
-from app.modules.students.parent_models import Parent, ParentStudentLink
+from app.modules.parents.models import Parent, ParentStudentLink
 from app.modules.students.models import Student
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.modules.users.models import User
 from app.modules.students.admission_schemas import (
     AcademicDetailsSummary,
     AdmissionCreateRequest,
@@ -38,36 +38,21 @@ def process_student_admission(
     # 1. Validate Academic Year
     year = db.get(AcademicYear, payload.academic_year_id)
     if not year or year.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Academic Year not found or inactive",
-        )
+        raise BadRequestError("Academic Year not found or inactive")
 
     # 2. Validate Grade
     grade = db.get(Grade, payload.grade_id)
     if not grade or grade.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Grade not found or inactive",
-        )
+        raise BadRequestError("Grade not found or inactive")
     if grade.academic_year_id != year.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Grade '{grade.name}' does not belong to Academic Year '{year.name}'",
-        )
+        raise BadRequestError(f"Grade '{grade.name}' does not belong to Academic Year '{year.name}'")
 
     # 3. Validate Section
     section = db.get(Section, payload.section_id)
     if not section or section.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Section not found or inactive",
-        )
+        raise BadRequestError("Section not found or inactive")
     if section.grade_id != grade.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Section '{section.name}' does not belong to Grade '{grade.name}'",
-        )
+        raise BadRequestError(f"Section '{section.name}' does not belong to Grade '{grade.name}'")
 
     # 4. Check Section Capacity
     active_students_count = db.execute(
@@ -78,9 +63,8 @@ def process_student_admission(
     ).scalar_one()
 
     if section.class_capacity and active_students_count >= section.class_capacity:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Section '{section.name}' has reached its maximum capacity of {section.class_capacity} students",
+        raise BadRequestError(
+            f"Section '{section.name}' has reached its maximum capacity of {section.class_capacity} students"
         )
 
     # 5. Retrieve Section Class Teacher
@@ -117,10 +101,7 @@ def process_student_admission(
         student_email = str(payload.student.email).strip().lower()
         existing_u = db.execute(select(User).where(func.lower(User.email) == student_email)).scalar_one_or_none()
         if existing_u:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"User with email '{student_email}' already exists",
-            )
+            raise ConflictError(f"User with email '{student_email}' already exists")
     else:
         # Default system-generated email
         student_email = f"{enrollment_number.lower()}@student.school.edu"
@@ -206,18 +187,12 @@ def process_student_admission(
         if p_in.existing_parent_id:
             parent_rec = db.get(Parent, p_in.existing_parent_id)
             if not parent_rec:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=f"Existing parent with ID '{p_in.existing_parent_id}' not found",
-                )
+                raise NotFoundError(f"Existing parent with ID '{p_in.existing_parent_id}' not found")
             p_user = db.get(User, parent_rec.user_id)
         else:
             # Create or resolve new parent
             if not p_in.first_name or not p_in.last_name or not p_in.email:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="First name, last name, and email are required when creating a new parent",
-                )
+                raise BadRequestError("First name, last name, and email are required when creating a new parent")
             p_email = str(p_in.email).strip().lower()
             existing_p_user = db.execute(
                 select(User).where(func.lower(User.email) == p_email)
@@ -225,9 +200,8 @@ def process_student_admission(
 
             if existing_p_user:
                 if existing_p_user.role != UserRole.PARENT.value:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail=f"An account with email '{p_email}' already exists with role '{existing_p_user.role}'",
+                    raise ConflictError(
+                        f"An account with email '{p_email}' already exists with role '{existing_p_user.role}'"
                     )
                 p_user = existing_p_user
                 parent_rec = db.execute(
@@ -255,7 +229,7 @@ def process_student_admission(
                 db.flush()
 
         if not parent_rec or not p_user:
-            raise HTTPException(status_code=500, detail="Failed to initialize parent profile")
+            raise DomainException("Failed to initialize parent profile", status_code=500)
 
         # Create Parent-Student Link
         existing_link = db.execute(
@@ -471,11 +445,11 @@ def get_admission_by_id(admission_id: uuid.UUID, db: Session) -> AdmissionRespon
     """Retrieve full details of an admission record."""
     adm = db.get(Admission, admission_id)
     if not adm:
-        raise HTTPException(status_code=404, detail="Admission record not found")
+        raise NotFoundError("Admission record not found")
 
     student = db.get(Student, adm.student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Associated student record not found")
+        raise NotFoundError("Associated student record not found")
 
     stu_user = db.get(User, student.user_id)
     year = db.get(AcademicYear, adm.academic_year_id)

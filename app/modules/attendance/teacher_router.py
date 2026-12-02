@@ -3,9 +3,9 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_client_ip, get_current_teacher, get_current_user, get_db
+from app.dependencies import get_client_ip, get_current_teacher, get_current_user, get_db
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User, UserRole
+from app.modules.users.models import User
 from app.modules.attendance.schemas import (
     AssignedSectionItem,
     AttendanceBulkCreate,
@@ -141,23 +141,10 @@ def update_attendance_session(
 ):
     """Edit attendance session records within the allowed 24h window (or anytime for ADMIN)."""
     ip = get_client_ip(request)
-    is_admin = current_user.role in (UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value)
-
-    # If teacher, fetch teacher profile
-    teacher = None
-    if current_user.role == UserRole.TEACHER.value:
-        from app.modules.teachers.models import Teacher as TeacherModel
-        from sqlalchemy import select
-        teacher = db.execute(
-            select(TeacherModel).where(TeacherModel.user_id == current_user.id)
-        ).scalar_one_or_none()
-
-    return attendance_service.update_attendance_session(
+    return attendance_service.update_attendance_session_for_user(
         session_id=session_id,
         payload=payload,
-        actor_user_id=current_user.id,
-        is_admin=is_admin,
-        teacher=teacher,
+        current_user=current_user,
         ip=ip,
         db=db,
     )

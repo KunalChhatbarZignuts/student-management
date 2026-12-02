@@ -1,13 +1,13 @@
 import uuid
 from datetime import date
-from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from sqlalchemy.orm import Session
 
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
 from app.modules.academics.classroom_models import TeacherAssignment
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User, UserStatus
+from app.modules.users.models import User, UserStatus
 from app.modules.academics.grade_section_schemas import (
     SectionCreate,
     SectionListResponse,
@@ -26,17 +26,14 @@ def create_section(
     # 1. Verify Grade exists and is active
     grade = db.get(Grade, payload.grade_id)
     if not grade:
-        raise HTTPException(status_code=404, detail="Grade not found")
+        raise NotFoundError("Grade not found")
     if grade.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot add section to inactive grade '{grade.name}'",
-        )
+        raise BadRequestError(f"Cannot add section to inactive grade '{grade.name}'")
 
     # 2. Verify Academic Year
     year = db.get(AcademicYear, payload.academic_year_id)
     if not year or year.status != "active":
-        raise HTTPException(status_code=404, detail="Academic year not found or inactive")
+        raise NotFoundError("Academic year not found or inactive")
 
     # 3. Check duplicate section name in same grade and year
     existing = db.execute(
@@ -47,10 +44,7 @@ def create_section(
         )
     ).scalar_one_or_none()
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Section '{payload.name}' already exists in {grade.name} for this academic year",
-        )
+        raise ConflictError(f"Section '{payload.name}' already exists in {grade.name} for this academic year")
 
     # 4. Check teacher if provided
     assigned_teacher_rec_id = None
@@ -61,13 +55,10 @@ def create_section(
                 select(Teacher).where(Teacher.user_id == payload.assigned_teacher_id)
             ).scalar_one_or_none()
         if not teacher:
-            raise HTTPException(status_code=404, detail="Assigned teacher not found")
+            raise NotFoundError("Assigned teacher not found")
         teacher_user = db.get(User, teacher.user_id)
         if not teacher_user or teacher_user.status != UserStatus.ACTIVE.value:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Assigned teacher must be an active account",
-            )
+            raise BadRequestError("Assigned teacher must be an active account")
         assigned_teacher_rec_id = teacher.id
 
     section = Section(
@@ -120,7 +111,7 @@ def update_section(
 ) -> SectionResponse:
     section = db.get(Section, section_id)
     if not section:
-        raise HTTPException(status_code=404, detail="Section not found")
+        raise NotFoundError("Section not found")
 
     old_data = {"name": section.name, "capacity": section.class_capacity}
 
@@ -134,10 +125,7 @@ def update_section(
             )
         ).scalar_one_or_none()
         if existing:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Section '{payload.name}' already exists in this grade",
-            )
+            raise ConflictError(f"Section '{payload.name}' already exists in this grade")
         section.name = payload.name.strip()
 
     if payload.code is not None:
@@ -152,10 +140,7 @@ def update_section(
             )
         ).scalar_one()
         if payload.class_capacity < enrolled:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Capacity ({payload.class_capacity}) cannot be lower than currently enrolled students ({enrolled})",
-            )
+            raise BadRequestError(f"Capacity ({payload.class_capacity}) cannot be lower than currently enrolled students ({enrolled})")
         section.class_capacity = payload.class_capacity
 
     db.commit()
@@ -183,7 +168,7 @@ def update_section_status(
 ) -> SectionResponse:
     section = db.get(Section, section_id)
     if not section:
-        raise HTTPException(status_code=404, detail="Section not found")
+        raise NotFoundError("Section not found")
 
     if status_val == "inactive":
         enrolled = db.execute(
@@ -193,10 +178,7 @@ def update_section_status(
             )
         ).scalar_one()
         if enrolled > 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cannot deactivate section '{section.name}' with {enrolled} active students",
-            )
+            raise BadRequestError(f"Cannot deactivate section '{section.name}' with {enrolled} active students")
 
     section.status = status_val
     db.commit()
@@ -298,3 +280,13 @@ def list_sections(
         size=size,
     )
 
+
+
+def get_section_detail(section_id: uuid.UUID, db: Session) -> SectionResponse:
+    from app.core.exceptions import NotFoundError
+    from app.modules.academics.repository import AcademicsRepository
+
+    sec = AcademicsRepository.get_section(db, section_id)
+    if not sec:
+        raise NotFoundError("Section not found")
+    return get_section_response(sec, db)

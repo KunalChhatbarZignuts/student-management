@@ -1,13 +1,14 @@
 import uuid
 from typing import Any
-from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from sqlalchemy.orm import Session
 
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, Shift, StudentEnrollment
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User, UserStatus
+from app.modules.users.models import User, UserStatus
 from app.modules.academics.grade_section_schemas import (
+    AcademicYearResponse,
     GradeCreate,
     GradeDetailResponse,
     GradeListResponse,
@@ -26,10 +27,7 @@ def create_grade(
     # 1. Verify academic year exists
     year = db.get(AcademicYear, payload.academic_year_id)
     if not year or year.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Academic year not found or inactive",
-        )
+        raise NotFoundError("Academic year not found or inactive")
 
     # 2. Check duplicate name in same academic year
     existing_name = db.execute(
@@ -39,10 +37,7 @@ def create_grade(
         )
     ).scalar_one_or_none()
     if existing_name:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Grade with name '{payload.name}' already exists in this academic year",
-        )
+        raise ConflictError(f"Grade with name '{payload.name}' already exists in this academic year")
 
     # 3. Check duplicate code if provided
     if payload.code:
@@ -53,10 +48,7 @@ def create_grade(
             )
         ).scalar_one_or_none()
         if existing_code:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Grade with code '{payload.code}' already exists in this academic year",
-            )
+            raise ConflictError(f"Grade with code '{payload.code}' already exists in this academic year")
 
     # 4. Verify coordinator teacher if provided
     coord_id = None
@@ -67,14 +59,11 @@ def create_grade(
                 select(Teacher).where(Teacher.user_id == payload.coordinator_teacher_id)
             ).scalar_one_or_none()
         if not teacher:
-            raise HTTPException(status_code=404, detail="Coordinator teacher not found")
+            raise NotFoundError("Coordinator teacher not found")
         # Check teacher user status
         teacher_user = db.get(User, teacher.user_id)
         if not teacher_user or teacher_user.status != UserStatus.ACTIVE.value:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Coordinator teacher must be an active user account",
-            )
+            raise BadRequestError("Coordinator teacher must be an active user account")
         coord_id = teacher.id
 
     # 5. Verify shift if provided
@@ -141,7 +130,7 @@ def update_grade(
 ) -> GradeResponse:
     grade = db.get(Grade, grade_id)
     if not grade:
-        raise HTTPException(status_code=404, detail="Grade not found")
+        raise NotFoundError("Grade not found")
 
     old_values: dict[str, Any] = {"name": grade.name, "code": grade.code, "coordinator": str(grade.coordinator_teacher_id)}
 
@@ -154,7 +143,7 @@ def update_grade(
             )
         ).scalar_one_or_none()
         if existing:
-            raise HTTPException(status_code=409, detail=f"Grade with name '{payload.name}' already exists in this year")
+            raise ConflictError(f"Grade with name '{payload.name}' already exists in this year")
         grade.name = payload.name.strip()
 
     if payload.code is not None:
@@ -167,7 +156,7 @@ def update_grade(
                 )
             ).scalar_one_or_none()
             if existing:
-                raise HTTPException(status_code=409, detail=f"Grade with code '{payload.code}' already exists")
+                raise ConflictError(f"Grade with code '{payload.code}' already exists")
             grade.code = payload.code.strip()
         else:
             grade.code = None
@@ -189,10 +178,10 @@ def update_grade(
                     select(Teacher).where(Teacher.user_id == payload.coordinator_teacher_id)
                 ).scalar_one_or_none()
             if not teacher:
-                raise HTTPException(status_code=404, detail="Teacher not found")
+                raise NotFoundError("Teacher not found")
             teacher_user = db.get(User, teacher.user_id)
             if not teacher_user or teacher_user.status != UserStatus.ACTIVE.value:
-                raise HTTPException(status_code=400, detail="Coordinator teacher must be an active account")
+                raise BadRequestError("Coordinator teacher must be an active account")
             grade.coordinator_teacher_id = teacher.id
         else:
             grade.coordinator_teacher_id = None
@@ -222,7 +211,7 @@ def update_grade_status(
 ) -> GradeResponse:
     grade = db.get(Grade, grade_id)
     if not grade:
-        raise HTTPException(status_code=404, detail="Grade not found")
+        raise NotFoundError("Grade not found")
 
     if status_val == "inactive":
         # Rule: cannot deactivate if active sections or active student enrollments exist
@@ -233,10 +222,7 @@ def update_grade_status(
             )
         ).scalar_one()
         if active_sections_count > 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cannot deactivate grade '{grade.name}' with {active_sections_count} active sections",
-            )
+            raise BadRequestError(f"Cannot deactivate grade '{grade.name}' with {active_sections_count} active sections")
 
         active_enrollments = db.execute(
             select(func.count(StudentEnrollment.id)).where(
@@ -245,10 +231,7 @@ def update_grade_status(
             )
         ).scalar_one()
         if active_enrollments > 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cannot deactivate grade '{grade.name}' with {active_enrollments} active student enrollments",
-            )
+            raise BadRequestError(f"Cannot deactivate grade '{grade.name}' with {active_enrollments} active student enrollments")
 
     grade.status = status_val
     db.commit()
@@ -270,7 +253,7 @@ def update_grade_status(
 def get_grade_detail(grade_id: uuid.UUID, db: Session) -> GradeDetailResponse:
     grade = db.get(Grade, grade_id)
     if not grade:
-        raise HTTPException(status_code=404, detail="Grade not found")
+        raise NotFoundError("Grade not found")
 
     base_resp = get_grade_response(grade, db)
 
@@ -364,3 +347,10 @@ def get_grade_response(grade: Grade, db: Session) -> GradeResponse:
         updated_at=grade.updated_at,
     )
 
+
+
+def list_academic_years(db: Session) -> list[AcademicYearResponse]:
+    from app.modules.academics.repository import AcademicsRepository
+
+    years = AcademicsRepository.ensure_default_academic_year(db)
+    return [AcademicYearResponse.model_validate(y) for y in years]

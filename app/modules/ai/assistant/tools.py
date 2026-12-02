@@ -1,7 +1,5 @@
 import datetime as dt
 import logging
-import uuid
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -11,10 +9,11 @@ from app.modules.attendance.models import AttendanceRecord
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
 from app.modules.ai.learning.models import SubjectChapter, ChapterTopic
 from app.modules.academics.classroom_models import Subject
-from app.modules.examinations.models import StudentExamMark, ExaminationSchedule, Examination
+from app.modules.examinations.models import Examination
 from app.modules.attendance.leave_models import StudentLeaveApplication
 from app.modules.students.models import Student
-from app.modules.academics import calendar_service, timetable_service
+from app.modules.academics import calendar_service
+from app.modules.timetable import service as timetable_service
 from app.modules.examinations import service as examination_service
 from app.modules.fees import service as fee_service
 from app.modules.online_classroom.service import OnlineClassroomService

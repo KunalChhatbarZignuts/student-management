@@ -9,10 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.ai.learning.models import (
     SubjectChapter,
-    ChapterTopic,
     AIPracticeSession,
     AIPracticeQuestion,
-    RecommendationStatus,
 )
 from app.modules.academics.classroom_models import Subject
 from app.modules.ai.learning.schemas import (

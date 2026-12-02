@@ -14,8 +14,8 @@ from sqlalchemy import select, func, text
 from sqlalchemy.orm import Session
 
 import app.modules.models
-from app.db.session import SessionLocal, engine
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.database.session import SessionLocal, engine
+from app.modules.users.models import User, UserRole, UserStatus
 from app.modules.students.models import Student
 from app.modules.examinations.models import Examination, ExaminationSchedule, StudentExamMark
 from app.modules.academics.structure_models import Grade, Section

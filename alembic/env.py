@@ -9,8 +9,8 @@ from alembic import context
 # Ensure project root is on sys.path so the `app` package is importable
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.core.config import settings
-from app.db.base import Base
+from app.config import settings
+from app.database.base import Base
 import app.modules.models  # noqa: F401 — registers all ORM models with Base.metadata
 
 config = context.config

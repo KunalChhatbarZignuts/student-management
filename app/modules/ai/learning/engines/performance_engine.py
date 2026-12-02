@@ -1,12 +1,9 @@
-import datetime as dt
 import logging
 import uuid
 from typing import Any
-from sqlalchemy import select, and_, func, desc
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.students.models import Student
-from app.modules.academics.structure_models import Grade, Section, AcademicYear, StudentEnrollment
 from app.modules.academics.classroom_models import Subject
 from app.modules.examinations.models import StudentExamMark, ExaminationSchedule, Examination, StudentExamResult
 from app.modules.ai.learning.schemas import (

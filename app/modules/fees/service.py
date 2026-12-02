@@ -6,11 +6,18 @@ import uuid
 from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
-from fastapi import HTTPException, status
 
-from app.core.config import settings
+from app.config import settings
+from app.core.exceptions import (
+    BadGatewayError,
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    InternalServerError,
+    NotFoundError,
+)
 from app.modules.academics.structure_models import AcademicYear, Grade
-from app.modules.students.parent_models import Parent, ParentStudentLink
+from app.modules.parents.models import Parent, ParentStudentLink
 from app.modules.fees.models import (
     FeeComponent,
     FeeInstallment,
@@ -24,10 +31,10 @@ from app.modules.fees.models import (
     StudentFeeAssignmentItem,
 )
 from app.modules.students.models import Student
-from app.modules.auth.models import User, UserRole
+from app.modules.users.models import User
 from app.modules.audit.id_generator import get_next_sequence_value
-from app.modules.fees.razorpay_service import razorpay_service
-from app.modules.fees.receipt_generator import generate_fee_payment_receipt_pdf
+from app.integrations.payment import razorpay_service
+from app.integrations.pdf import generate_fee_payment_receipt_pdf
 from app.modules.fees.schemas import (
     AdmissionFeeAssignmentPayload,
     FeeCalculationRequest,
@@ -89,10 +96,7 @@ def create_fee_component(payload: FeeComponentCreate, db: Session) -> FeeCompone
     code = payload.code.strip().upper()
     existing = db.execute(select(FeeComponent).where(FeeComponent.code == code)).scalar_one_or_none()
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Fee component with code '{code}' already exists",
-        )
+        raise ConflictError(f"Fee component with code '{code}' already exists")
 
     component = FeeComponent(
         name=payload.name.strip(),
@@ -117,7 +121,7 @@ def update_fee_component(
 ) -> FeeComponentResponse:
     component = db.get(FeeComponent, component_id)
     if not component:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fee component not found")
+        raise NotFoundError("Fee component not found")
 
     if payload.name is not None:
         component.name = payload.name.strip()
@@ -183,7 +187,7 @@ def list_fee_structures(
 def get_fee_structure_detail(structure_id: uuid.UUID, db: Session) -> FeeStructureResponse:
     s = db.get(FeeStructure, structure_id)
     if not s:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fee structure not found")
+        raise NotFoundError("Fee structure not found")
 
     items_resp = []
     for item in sorted(s.items, key=lambda x: x.display_order):
@@ -248,17 +252,14 @@ def create_fee_structure(
     # 1. Validate Academic Year
     ay = db.get(AcademicYear, payload.academic_year_id)
     if not ay:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Academic Year not found")
+        raise BadRequestError("Academic Year not found")
 
     # 2. Validate Grade
     grade = db.get(Grade, payload.grade_id)
     if not grade:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Grade not found")
+        raise BadRequestError("Grade not found")
     if grade.academic_year_id != ay.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Grade '{grade.name}' does not belong to Academic Year '{ay.name}'",
-        )
+        raise BadRequestError(f"Grade '{grade.name}' does not belong to Academic Year '{ay.name}'")
 
     # 3. If new structure is active, archive or deactivate previous active structures for same grade & year
     if payload.status == "active":
@@ -300,10 +301,7 @@ def create_fee_structure(
     for idx, item_data in enumerate(payload.items):
         comp = db.get(FeeComponent, item_data.fee_component_id)
         if not comp:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Fee Component with ID {item_data.fee_component_id} not found",
-            )
+            raise BadRequestError(f"Fee Component with ID {item_data.fee_component_id} not found")
         f_item = FeeStructureItem(
             fee_structure_id=structure.id,
             fee_component_id=comp.id,
@@ -355,10 +353,7 @@ def calculate_fee_schedule(
         adj_amount = Decimal("0.00")
         if adj.calculation_type == "percentage":
             if adj.rate is None or adj.rate < 0 or adj.rate > 100:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Percentage discount rate must be between 0 and 100%. Got {adj.rate}%",
-                )
+                raise BadRequestError(f"Percentage discount rate must be between 0 and 100%. Got {adj.rate}%")
             adj_amount = _round_currency(base_amount * (Decimal(str(adj.rate)) / Decimal("100")))
         else:
             adj_amount = _round_currency(adj.amount)
@@ -372,16 +367,14 @@ def calculate_fee_schedule(
     total_additional = _round_currency(total_additional)
 
     if total_discount > base_amount:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Total discounts and concessions (₹{total_discount}) cannot exceed the base fee (₹{base_amount})",
+        raise BadRequestError(
+            f"Total discounts and concessions (₹{total_discount}) cannot exceed the base fee (₹{base_amount})",
         )
 
     final_payable = _round_currency(base_amount - total_discount + total_additional)
     if final_payable < 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Final payable amount cannot be negative (calculated: ₹{final_payable})",
+        raise BadRequestError(
+            f"Final payable amount cannot be negative (calculated: ₹{final_payable})",
         )
 
     # Generate Installments Schedule
@@ -452,7 +445,7 @@ def calculate_fee_schedule(
 def simulate_fee_calculation(req: FeeCalculationRequest, db: Session) -> FeeCalculationResponse:
     structure = db.get(FeeStructure, req.fee_structure_id)
     if not structure:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fee structure not found")
+        raise NotFoundError("Fee structure not found")
 
     start_date = req.start_date or dt.date.today()
     base, disc, add, final, insts = calculate_fee_schedule(
@@ -501,11 +494,10 @@ def assign_fees_to_student(
     # 1. Fetch fee structure
     structure = db.get(FeeStructure, payload.fee_structure_id)
     if not structure:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Fee structure not found")
+        raise BadRequestError("Fee structure not found")
     if structure.grade_id != grade_id or structure.academic_year_id != academic_year_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The selected fee structure does not match the student's Grade and Academic Year",
+        raise BadRequestError(
+            "The selected fee structure does not match the student's Grade and Academic Year",
         )
 
     # 2. Compute fee breakdown and installments
@@ -556,10 +548,7 @@ def assign_fees_to_student(
     # 5. Create Adjustments
     for adj in payload.adjustments:
         if not adj.description or not adj.description.strip():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="A clear description/reason is required for every fee adjustment",
-            )
+            raise BadRequestError("A clear description/reason is required for every fee adjustment")
         eff_amt = Decimal("0.00")
         if adj.calculation_type == "percentage":
             eff_amt = _round_currency(base_amt * (Decimal(str(adj.rate)) / Decimal("100")))
@@ -602,7 +591,7 @@ def get_student_fee_assignment_detail(
 ) -> StudentFeeAssignmentResponse:
     a = db.get(StudentFeeAssignment, assignment_id)
     if not a:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student fee assignment not found")
+        raise NotFoundError("Student fee assignment not found")
 
     student_name = f"{a.student.first_name} {a.student.last_name}" if a.student else "Unknown"
 
@@ -846,10 +835,7 @@ def get_fee_receipt_detail(receipt_number: str, db: Session) -> FeeReceiptRespon
         select(FeePayment).where(FeePayment.receipt_number == receipt_number)
     ).scalar_one_or_none()
     if not payment:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Payment receipt '{receipt_number}' not found",
-        )
+        raise NotFoundError(f"Payment receipt '{receipt_number}' not found")
     return _build_receipt_response(payment)
 
 
@@ -865,34 +851,24 @@ def create_payment_order(
 ) -> PaymentOrderResponse:
     installment = db.get(FeeInstallment, req.installment_id)
     if not installment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Installment not found")
+        raise NotFoundError("Installment not found")
 
     assignment = installment.assignment
     if not assignment or assignment.student_id != student_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to pay for this student installment",
-        )
+        raise ForbiddenError("You are not authorized to pay for this student installment")
 
     if installment.outstanding_amount <= Decimal("0.00"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This installment is already fully settled",
-        )
+        raise BadRequestError("This installment is already fully settled")
 
     pay_amount = req.amount if req.amount is not None else installment.outstanding_amount
     pay_amount = _round_currency(pay_amount)
 
     if pay_amount <= Decimal("0.00"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Payment amount must be greater than zero",
-        )
+        raise BadRequestError("Payment amount must be greater than zero")
 
     if pay_amount > installment.outstanding_amount:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Payment amount (₹{pay_amount}) cannot exceed outstanding amount (₹{installment.outstanding_amount})",
+        raise BadRequestError(
+            f"Payment amount (₹{pay_amount}) cannot exceed outstanding amount (₹{installment.outstanding_amount})",
         )
 
     # Convert to paise (1 INR = 100 paise)
@@ -918,10 +894,7 @@ def create_payment_order(
         if settings.RAZORPAY_KEY_ID == "rzp_test_placeholder" or "credentials" in str(e).lower() or "unauthorized" in str(e).lower():
             order_id = f"order_{uuid.uuid4().hex[:14]}"
         else:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Razorpay order creation failed: {str(e)}",
-            )
+            raise BadGatewayError(f"Razorpay order creation failed: {str(e)}")
 
     transaction = PaymentTransaction(
         installment_id=installment.id,
@@ -1004,10 +977,7 @@ def process_captured_payment(
     ).scalar_one_or_none()
 
     if not tx:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Payment transaction for order '{gateway_order_id}' not found",
-        )
+        raise NotFoundError(f"Payment transaction for order '{gateway_order_id}' not found")
 
     # 2. Check Idempotency: If already captured, return existing payment
     if tx.status == "captured":
@@ -1019,11 +989,11 @@ def process_captured_payment(
 
     installment = db.get(FeeInstallment, tx.installment_id)
     if not installment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Installment not found")
+        raise NotFoundError("Installment not found")
 
     assignment = installment.assignment
     if not assignment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+        raise NotFoundError("Assignment not found")
 
     amount_paid = _round_currency(amount_paid)
 
@@ -1106,10 +1076,7 @@ def process_webhook_event(raw_body: bytes, signature: str | None, db: Session) -
         body_text = raw_body.decode("utf-8")
         payload = json.loads(body_text)
     except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid JSON payload: {str(e)}",
-        )
+        raise BadRequestError(f"Invalid JSON payload: {str(e)}")
 
     # Razorpay webhooks contain an event id (e.g. "event_id" or "id" or generated from payload)
     event_id = payload.get("id") or payload.get("event_id")
@@ -1147,10 +1114,7 @@ def process_webhook_event(raw_body: bytes, signature: str | None, db: Session) -
             )
             db.add(evt)
             db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid webhook signature",
-        )
+        raise BadRequestError("Invalid webhook signature")
 
     # 4. Create or update event record as processing
     if not existing_evt:
@@ -1218,10 +1182,7 @@ def process_webhook_event(raw_body: bytes, signature: str | None, db: Session) -
         evt.processing_status = "failed"
         evt.failure_reason = str(e)
         db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Webhook processing failed: {str(e)}",
-        )
+        raise InternalServerError(f"Webhook processing failed: {str(e)}")
 
 
 def verify_client_payment(payload: PaymentVerifyRequest, db: Session) -> PaymentVerificationResponse:
@@ -1230,10 +1191,7 @@ def verify_client_payment(payload: PaymentVerifyRequest, db: Session) -> Payment
         payload.gateway_order_id, payload.gateway_payment_id, payload.gateway_signature
     )
     if not is_valid:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Payment signature verification failed",
-        )
+        raise BadRequestError("Payment signature verification failed")
 
     # 2. Fetch transaction
     tx = db.execute(
@@ -1243,7 +1201,7 @@ def verify_client_payment(payload: PaymentVerifyRequest, db: Session) -> Payment
     ).scalar_one_or_none()
 
     if not tx:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
+        raise NotFoundError("Transaction not found")
 
     # 3. Retrieve payment method from Razorpay if available
     payment_method = "online_gateway"
@@ -1281,10 +1239,7 @@ def get_fee_payment_receipt_pdf(receipt_number: str, user: User, db: Session) ->
     ).scalar_one_or_none()
 
     if not payment:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Fee receipt '{receipt_number}' not found",
-        )
+        raise NotFoundError(f"Fee receipt '{receipt_number}' not found")
 
     # Access control
     if user.role in (UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value):
@@ -1292,7 +1247,7 @@ def get_fee_payment_receipt_pdf(receipt_number: str, user: User, db: Session) ->
     elif user.role == UserRole.PARENT.value:
         parent = db.execute(select(Parent).where(Parent.user_id == user.id)).scalar_one_or_none()
         if not parent:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Parent profile not found")
+            raise ForbiddenError("Parent profile not found")
         student_id = payment.installment.assignment.student_id if payment.installment and payment.installment.assignment else None
         link = db.execute(
             select(ParentStudentLink).where(
@@ -1301,12 +1256,9 @@ def get_fee_payment_receipt_pdf(receipt_number: str, user: User, db: Session) ->
             )
         ).scalar_one_or_none()
         if not link:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You are not authorized to download receipts for this student.",
-            )
+            raise ForbiddenError("You are not authorized to download receipts for this student.")
     else:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized")
+        raise ForbiddenError("Unauthorized")
 
     return generate_fee_payment_receipt_pdf(payment)
 
@@ -1323,23 +1275,19 @@ def record_offline_payment(
 ) -> FeeReceiptResponse:
     installment = db.get(FeeInstallment, installment_id)
     if not installment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Installment not found")
+        raise NotFoundError("Installment not found")
 
     assignment = installment.assignment
     if not assignment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fee assignment not found")
+        raise NotFoundError("Fee assignment not found")
 
     amount = _round_currency(payload.amount)
     if amount <= Decimal("0.00"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Payment amount must be greater than zero",
-        )
+        raise BadRequestError("Payment amount must be greater than zero")
 
     if amount > installment.outstanding_amount:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Amount (₹{amount}) cannot exceed remaining installment balance (₹{installment.outstanding_amount})",
+        raise BadRequestError(
+            f"Amount (₹{amount}) cannot exceed remaining installment balance (₹{installment.outstanding_amount})",
         )
 
     pay_date = payload.payment_date or dt.date.today()
@@ -1388,13 +1336,10 @@ def apply_student_fee_adjustment(
 ) -> StudentFeeAssignmentResponse:
     assignment = db.get(StudentFeeAssignment, assignment_id)
     if not assignment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student fee assignment not found")
+        raise NotFoundError("Student fee assignment not found")
 
     if not payload.description or not payload.description.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="A clear description/reason is required for every fee adjustment",
-        )
+        raise BadRequestError("A clear description/reason is required for every fee adjustment")
 
     eff_amt = Decimal("0.00")
     if payload.calculation_type == "percentage":
@@ -1456,11 +1401,11 @@ def remove_student_fee_adjustment(
 ) -> StudentFeeAssignmentResponse:
     assignment = db.get(StudentFeeAssignment, assignment_id)
     if not assignment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student fee assignment not found")
+        raise NotFoundError("Student fee assignment not found")
 
     adjustment = db.get(StudentFeeAdjustment, adjustment_id)
     if not adjustment or adjustment.assignment_id != assignment_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fee adjustment not found")
+        raise NotFoundError("Fee adjustment not found")
 
     eff_amt = adjustment.amount
     if adjustment.category in ("discount", "concession"):
@@ -1506,7 +1451,7 @@ def remove_student_fee_adjustment(
 def get_student_portal_fee_schedule(student_id: uuid.UUID, db: Session) -> StudentPortalFeeScheduleResponse:
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     student_name = f"{student.first_name} {student.last_name}"
 
@@ -1735,7 +1680,7 @@ def retry_webhook_event(event_id: str, db: Session) -> dict:
         select(PaymentWebhookEvent).where(PaymentWebhookEvent.event_id == event_id)
     ).scalar_one_or_none()
     if not evt:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook event not found")
+        raise NotFoundError("Webhook event not found")
 
     raw_body = evt.raw_payload.encode("utf-8")
     return process_webhook_event(raw_body, signature=None, db=db)
@@ -2011,3 +1956,97 @@ def sync_student_fee_to_grade(
 
 
 
+
+
+# ==========================================
+# Role-Aware Fee & Payment Orchestration
+# ==========================================
+
+def _verify_parent_student_access(parent_user_id: uuid.UUID, student_id: uuid.UUID, db: Session) -> Student:
+    from app.core.exceptions import ForbiddenError, NotFoundError
+    from app.modules.fees.repository import FeeRepository
+
+    parent = FeeRepository.get_parent_by_user(db, parent_user_id)
+    if not parent:
+        raise NotFoundError("Parent profile not found for this account")
+    if not FeeRepository.has_parent_student_link(db, parent.id, student_id):
+        raise ForbiddenError("You are not authorized to access this child's fee records")
+    student = db.get(Student, student_id)
+    if not student:
+        raise NotFoundError("Student not found")
+    return student
+
+
+def create_payment_order_for_user(
+    payload: PaymentOrderCreateRequest,
+    current_user: User,
+    db: Session,
+) -> PaymentOrderResponse:
+    from app.core.constants import UserRole
+    from app.core.exceptions import ForbiddenError, NotFoundError
+    from app.modules.fees.repository import FeeRepository
+
+    if current_user.role == UserRole.STUDENT.value:
+        raise ForbiddenError("Students are not authorized to make fee payments.")
+
+    installment = FeeRepository.get_installment(db, payload.installment_id)
+    if not installment or not installment.assignment:
+        raise NotFoundError("Installment not found")
+
+    parent_id = None
+    if current_user.role == UserRole.PARENT.value:
+        parent = FeeRepository.get_parent_by_user(db, current_user.id)
+        if parent:
+            parent_id = parent.id
+        student = _verify_parent_student_access(current_user.id, installment.assignment.student_id, db)
+        student_id = student.id
+    elif current_user.role in (UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value):
+        student_id = installment.assignment.student_id
+    else:
+        raise ForbiddenError("Unauthorized")
+
+    return create_payment_order(payload, student_id, db, parent_id=parent_id)
+
+
+def get_student_fee_schedule_for_user(
+    current_user: User,
+    db: Session,
+) -> StudentPortalFeeScheduleResponse:
+    from app.core.constants import UserRole
+    from app.core.exceptions import ForbiddenError, NotFoundError
+    from app.modules.fees.repository import FeeRepository
+
+    if current_user.role == UserRole.STUDENT.value:
+        raise ForbiddenError("Students are not authorized to access fee schedules.")
+    if current_user.role not in (UserRole.PARENT.value, UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value):
+        raise ForbiddenError("Unauthorized")
+    student = FeeRepository.get_student_by_user(db, current_user.id)
+    if not student:
+        raise NotFoundError("Student profile not found for this user account")
+    return get_student_portal_fee_schedule(student.id, db)
+
+
+def get_child_fee_schedule_for_parent(
+    parent_user_id: uuid.UUID,
+    student_id: uuid.UUID,
+    db: Session,
+) -> StudentPortalFeeScheduleResponse:
+    student = _verify_parent_student_access(parent_user_id, student_id, db)
+    return get_student_portal_fee_schedule(student.id, db)
+
+
+def get_fee_receipt_for_user(
+    receipt_number: str,
+    current_user: User,
+    db: Session,
+) -> FeeReceiptResponse:
+    from app.core.constants import UserRole
+    from app.core.exceptions import ForbiddenError
+
+    if current_user.role == UserRole.STUDENT.value:
+        raise ForbiddenError("Students are not authorized to view fee receipts.")
+
+    receipt = get_fee_receipt_detail(receipt_number, db)
+    if current_user.role == UserRole.PARENT.value:
+        _verify_parent_student_access(current_user.id, receipt.student_id, db)
+    return receipt

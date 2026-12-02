@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_teacher, get_db
+from app.dependencies import get_current_teacher, get_db
 from app.modules.teachers.models import Teacher
 from app.modules.teachers.subject_schemas import (
     TeacherProfileWithSubjectsResponse,

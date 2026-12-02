@@ -4,24 +4,22 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
-    Column,
     Date,
     DateTime,
     ForeignKey,
     Index,
     JSON,
     String,
-    Table,
     Text,
     Uuid,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.database.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
     from app.modules.academics.structure_models import AcademicYear, Grade, Section
-    from app.modules.auth.models import User
+    from app.modules.users.models import User
 
 
 # Many-to-many associations for holiday grade and section applicability
@@ -76,14 +74,21 @@ class SchoolHoliday(TimestampMixin, Base):
 
     @property
     def applicable_grades(self) -> list[Any]:
-        from app.db.session import SessionLocal
         from app.modules.academics.structure_models import Grade
         from sqlalchemy import select
         if not self.applicable_grade_ids:
             return []
+        db = object_session(self)
+        if db is None:
+            return []
         try:
-            with SessionLocal() as db:
-                return db.execute(select(Grade).where(Grade.id.in_([uuid.UUID(str(gid)) for gid in self.applicable_grade_ids]))).scalars().all()
+            return list(
+                db.execute(
+                    select(Grade).where(Grade.id.in_([uuid.UUID(str(gid)) for gid in self.applicable_grade_ids]))
+                )
+                .scalars()
+                .all()
+            )
         except Exception:
             return []
 
@@ -93,14 +98,21 @@ class SchoolHoliday(TimestampMixin, Base):
 
     @property
     def applicable_sections(self) -> list[Any]:
-        from app.db.session import SessionLocal
         from app.modules.academics.structure_models import Section
         from sqlalchemy import select
         if not self.applicable_section_ids:
             return []
+        db = object_session(self)
+        if db is None:
+            return []
         try:
-            with SessionLocal() as db:
-                return db.execute(select(Section).where(Section.id.in_([uuid.UUID(str(sid)) for sid in self.applicable_section_ids]))).scalars().all()
+            return list(
+                db.execute(
+                    select(Section).where(Section.id.in_([uuid.UUID(str(sid)) for sid in self.applicable_section_ids]))
+                )
+                .scalars()
+                .all()
+            )
         except Exception:
             return []
 

@@ -2,18 +2,15 @@ import datetime as dt
 import uuid
 import secrets
 from decimal import Decimal
-from typing import Optional
 
-from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.modules.academics.structure_models import Grade, Section, StudentEnrollment
+from app.core.exceptions import BadRequestError, NotFoundError
 from app.modules.fees.models import FeeInstallment, FeePayment, StudentFeeAssignment
 from app.modules.students.models import Student
-from app.modules.auth.models import User
+from app.modules.users.models import User
 from app.modules.fees.pos_schemas import (
-    POSAllocationItem,
     POSCollectPaymentRequest,
     POSInstallmentItem,
     POSPaymentReceiptResponse,
@@ -105,7 +102,7 @@ def get_student_pos_details(
     """Get full fee installment ledger and recent payment history for cashier checkout."""
     student = db.get(Student, student_id)
     if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     grade = student.current_grade
     section = student.current_section
@@ -199,10 +196,10 @@ def collect_pos_payment(
     """Collect fee payment at counter, apply auto-FIFO or manual allocations, update ledgers, and return receipt."""
     student = db.get(Student, payload.student_id)
     if not student:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+        raise NotFoundError("Student not found")
 
     if payload.total_amount <= Decimal("0.00"):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payment amount must be greater than zero")
+        raise BadRequestError("Payment amount must be greater than zero")
 
     # Fetch active unpaid installments
     installments = db.scalars(
@@ -217,25 +214,20 @@ def collect_pos_payment(
     ).all()
 
     if not installments:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Student has no outstanding fee balance to pay",
-        )
+        raise BadRequestError("Student has no outstanding fee balance to pay")
 
     total_due = sum(i.outstanding_amount for i in installments)
     if payload.total_amount > total_due:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Payment amount ₹{payload.total_amount:,.2f} exceeds total outstanding balance ₹{total_due:,.2f}",
+        raise BadRequestError(
+            f"Payment amount ₹{payload.total_amount:,.2f} exceeds total outstanding balance ₹{total_due:,.2f}",
         )
 
     # Cash change calculation
     change_returned = None
     if payload.payment_method.lower() == "cash" and payload.cash_tendered is not None:
         if payload.cash_tendered < payload.total_amount:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cash tendered (₹{payload.cash_tendered:,.2f}) cannot be less than total payable (₹{payload.total_amount:,.2f})",
+            raise BadRequestError(
+                f"Cash tendered (₹{payload.cash_tendered:,.2f}) cannot be less than total payable (₹{payload.total_amount:,.2f})",
             )
         change_returned = payload.cash_tendered - payload.total_amount
 
@@ -246,23 +238,18 @@ def collect_pos_payment(
         # Manual allocation override (Option 2-A)
         alloc_sum = sum(a.amount for a in payload.allocations)
         if alloc_sum != payload.total_amount:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Sum of manual allocations (₹{alloc_sum:,.2f}) does not match total payment amount (₹{payload.total_amount:,.2f})",
+            raise BadRequestError(
+                f"Sum of manual allocations (₹{alloc_sum:,.2f}) does not match total payment amount (₹{payload.total_amount:,.2f})",
             )
 
         inst_map = {i.id: i for i in installments}
         for a in payload.allocations:
             inst = inst_map.get(a.installment_id)
             if not inst:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Invalid installment ID {a.installment_id} or already settled",
-                )
+                raise BadRequestError(f"Invalid installment ID {a.installment_id} or already settled")
             if a.amount > inst.outstanding_amount:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Allocation of ₹{a.amount:,.2f} exceeds installment outstanding ₹{inst.outstanding_amount:,.2f}",
+                raise BadRequestError(
+                    f"Allocation of ₹{a.amount:,.2f} exceeds installment outstanding ₹{inst.outstanding_amount:,.2f}",
                 )
             allocated_items.append((inst, a.amount))
     else:
@@ -379,7 +366,7 @@ def get_receipt_data_by_number(
     ).all()
 
     if not payments:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Receipt not found")
+        raise NotFoundError("Receipt not found")
 
     first_payment = payments[0]
     assignment = first_payment.assignment

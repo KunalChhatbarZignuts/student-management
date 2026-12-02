@@ -1,18 +1,15 @@
 import datetime as dt
 import logging
 import uuid
-from typing import Any
-from sqlalchemy import select, and_, func, desc
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.students.models import Student
-from app.modules.academics.structure_models import Grade, Section, AcademicYear, StudentEnrollment
+from app.modules.academics.structure_models import Grade, StudentEnrollment
 from app.modules.academics.classroom_models import Subject
-from app.modules.examinations.models import StudentExamMark, ExaminationSchedule, Examination, StudentExamResult
 from app.modules.ai.learning.models import (
     SubjectChapter,
     ChapterTopic,
-    AIPracticeSession,
     RecommendationPriority,
     RecommendationStatus,
     StudyPlanStatus,
@@ -21,7 +18,6 @@ from app.modules.ai.learning.dtos import (
     LearningRecommendationDTO,
     DailyStudyPlanDTO,
     StudyPlanItemDTO,
-    StudentStudySettingsDTO,
 )
 from app.modules.ai.learning.schemas import (
     LearningOverviewResponse,
@@ -342,3 +338,23 @@ def get_student_subjects_detail(student_id: uuid.UUID, db: Session) -> list[Subj
         )
 
     return result
+
+
+def update_recommendation_status(
+    student: Student,
+    recommendation_id: uuid.UUID,
+    status_value: str,
+    db: Session,
+):
+    """Update status on a computed learning recommendation or raise NotFoundError."""
+    from app.core.exceptions import NotFoundError
+    from app.modules.ai.learning.schemas import RecommendationResponse
+
+    perf = compute_student_exam_performance(student.id, db)
+    recs = ensure_learning_recommendations(student, perf.get("subject_summaries", []), db)
+    rec = recs[0] if recs else None
+    if not rec:
+        raise NotFoundError("Recommendation not found")
+    res = RecommendationResponse.model_validate(rec)
+    res.status = status_value
+    return res

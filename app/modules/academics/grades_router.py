@@ -1,11 +1,10 @@
 import uuid
 from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_client_ip, get_db, require_roles
-from app.modules.academics.structure_models import AcademicYear
-from app.modules.auth.models import User, UserRole
+from app.core.constants import UserRole
+from app.dependencies import get_client_ip, get_db, require_roles
+from app.modules.users.models import User
 from app.modules.academics.grade_section_schemas import (
     AcademicYearResponse,
     EnrolledStudentItem,
@@ -28,23 +27,7 @@ def list_academic_years(
     current_user: User = Depends(require_roles(UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value, UserRole.TEACHER.value)),
 ):
     """List all active academic years for selection dropdowns."""
-    from datetime import date
-    years = db.execute(
-        select(AcademicYear).where(AcademicYear.status == "active").order_by(AcademicYear.start_date.desc())
-    ).scalars().all()
-    if not years:
-        default_year = AcademicYear(
-            name="2026-2027",
-            start_date=date(2026, 9, 1),
-            end_date=date(2027, 6, 30),
-            is_current=True,
-            status="active",
-        )
-        db.add(default_year)
-        db.commit()
-        db.refresh(default_year)
-        years = [default_year]
-    return [AcademicYearResponse.model_validate(y) for y in years]
+    return grade_service.list_academic_years(db)
 
 
 @router.post("/grades", response_model=GradeResponse, status_code=status.HTTP_201_CREATED)

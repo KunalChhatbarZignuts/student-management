@@ -1,18 +1,18 @@
 import datetime as dt
 import logging
 import uuid
-from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from sqlalchemy.orm import Session
 
-from app.core.email import get_email_backend
+from app.integrations.email import get_email_backend
 from app.modules.academics.structure_models import Grade, Section, StudentEnrollment
 from app.modules.academics.classroom_models import TeacherAssignment
 from app.modules.attendance.leave_models import LeaveStatus, LeaveSubmissionRole, StudentLeaveApplication
-from app.modules.students.parent_models import Parent, ParentStudentLink
+from app.modules.parents.models import Parent, ParentStudentLink
 from app.modules.students.models import Student
 from app.modules.teachers.models import Teacher
-from app.modules.auth.models import User
+from app.modules.users.models import User
 from app.modules.attendance.leave_schemas import (
     LeaveApplicationResponse,
     LeaveListResponse,
@@ -159,7 +159,7 @@ def submit_student_leave(
         select(Student).where(Student.user_id == current_user.id)
     ).scalar_one_or_none()
     if not student:
-        raise HTTPException(status_code=404, detail="Student profile not found for this user account.")
+        raise NotFoundError("Student profile not found for this user account.")
 
     # Check duplicate pending application for overlapping dates
     overlap = db.execute(
@@ -171,10 +171,7 @@ def submit_student_leave(
         )
     ).scalars().first()
     if overlap:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A pending leave application already exists covering these dates.",
-        )
+        raise ConflictError("A pending leave application already exists covering these dates.")
 
     ay_id, g_id, sec_id, ct_id = _resolve_student_class_context(student, db)
     days_count = (payload.end_date - payload.start_date).days + 1
@@ -235,7 +232,7 @@ def submit_parent_leave(
         select(Parent).where(Parent.user_id == current_user.id)
     ).scalar_one_or_none()
     if not parent:
-        raise HTTPException(status_code=404, detail="Parent profile not found for this user account.")
+        raise NotFoundError("Parent profile not found for this user account.")
 
     # Validate parent is linked to this student
     link = db.execute(
@@ -245,14 +242,11 @@ def submit_parent_leave(
         )
     ).scalar_one_or_none()
     if not link:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to submit a leave application for this student.",
-        )
+        raise ForbiddenError("You are not authorized to submit a leave application for this student.")
 
     student = db.get(Student, payload.student_id)
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found.")
+        raise NotFoundError("Student not found.")
 
     # Check duplicate pending application for overlapping dates
     overlap = db.execute(
@@ -264,10 +258,7 @@ def submit_parent_leave(
         )
     ).scalars().first()
     if overlap:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A pending leave application already exists covering these dates.",
-        )
+        raise ConflictError("A pending leave application already exists covering these dates.")
 
     ay_id, g_id, sec_id, ct_id = _resolve_student_class_context(student, db)
     days_count = (payload.end_date - payload.start_date).days + 1
@@ -326,7 +317,7 @@ def list_student_applications(
         select(Student).where(Student.user_id == current_user.id)
     ).scalar_one_or_none()
     if not student:
-        raise HTTPException(status_code=404, detail="Student profile not found.")
+        raise NotFoundError("Student profile not found.")
 
     apps = db.execute(
         select(StudentLeaveApplication)
@@ -346,7 +337,7 @@ def list_parent_child_applications(
         select(Parent).where(Parent.user_id == current_user.id)
     ).scalar_one_or_none()
     if not parent:
-        raise HTTPException(status_code=404, detail="Parent profile not found.")
+        raise NotFoundError("Parent profile not found.")
 
     linked_students = db.execute(
         select(ParentStudentLink.student_id).where(ParentStudentLink.parent_id == parent.id)
@@ -357,10 +348,7 @@ def list_parent_child_applications(
 
     if student_id:
         if student_id not in linked_students:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not have access to leave applications for this student.",
-            )
+            raise ForbiddenError("You do not have access to leave applications for this student.")
         target_ids = [student_id]
     else:
         target_ids = list(linked_students)
@@ -396,7 +384,7 @@ def list_teacher_assigned_applications(
         select(Teacher).where(Teacher.user_id == current_user.id)
     ).scalar_one_or_none()
     if not teacher:
-        raise HTTPException(status_code=404, detail="Teacher profile not found.")
+        raise NotFoundError("Teacher profile not found.")
 
     assigned_section_ids = _get_active_class_teacher_sections(teacher.id, db)
 
@@ -459,10 +447,7 @@ def _verify_class_teacher_authority(
         if is_ct:
             return
 
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Only the assigned Class Teacher for this section can approve or reject this leave application.",
-    )
+    raise ForbiddenError("Only the assigned Class Teacher for this section can approve or reject this leave application.")
 
 
 def approve_leave_application(
@@ -476,19 +461,16 @@ def approve_leave_application(
         select(Teacher).where(Teacher.user_id == current_user.id)
     ).scalar_one_or_none()
     if not teacher:
-        raise HTTPException(status_code=404, detail="Teacher profile not found.")
+        raise NotFoundError("Teacher profile not found.")
 
     app_entry = db.get(StudentLeaveApplication, application_id)
     if not app_entry:
-        raise HTTPException(status_code=404, detail="Leave application not found.")
+        raise NotFoundError("Leave application not found.")
 
     _verify_class_teacher_authority(app_entry, teacher, db)
 
     if app_entry.status != LeaveStatus.PENDING.value:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot approve application that is already '{app_entry.status}'.",
-        )
+        raise BadRequestError(f"Cannot approve application that is already '{app_entry.status}'.")
 
     app_entry.status = LeaveStatus.APPROVED.value
     app_entry.teacher_remarks = payload.remarks
@@ -529,19 +511,16 @@ def reject_leave_application(
         select(Teacher).where(Teacher.user_id == current_user.id)
     ).scalar_one_or_none()
     if not teacher:
-        raise HTTPException(status_code=404, detail="Teacher profile not found.")
+        raise NotFoundError("Teacher profile not found.")
 
     app_entry = db.get(StudentLeaveApplication, application_id)
     if not app_entry:
-        raise HTTPException(status_code=404, detail="Leave application not found.")
+        raise NotFoundError("Leave application not found.")
 
     _verify_class_teacher_authority(app_entry, teacher, db)
 
     if app_entry.status != LeaveStatus.PENDING.value:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot reject application that is already '{app_entry.status}'.",
-        )
+        raise BadRequestError(f"Cannot reject application that is already '{app_entry.status}'.")
 
     app_entry.status = LeaveStatus.REJECTED.value
     app_entry.teacher_remarks = payload.remarks

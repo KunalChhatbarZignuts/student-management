@@ -3,8 +3,8 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, get_db, require_roles
-from app.modules.auth.models import User, UserRole
+from app.dependencies import get_current_user, get_db, require_roles
+from app.modules.users.models import User, UserRole
 
 admin_only = require_roles(UserRole.SUPER_ADMIN.value, UserRole.ADMIN.value)
 teacher_only = require_roles(UserRole.TEACHER.value)

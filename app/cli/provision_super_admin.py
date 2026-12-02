@@ -17,9 +17,9 @@ from dotenv import load_dotenv
 # Ensure environment is loaded
 load_dotenv()
 
-from app.db.session import SessionLocal
+from app.database.session import SessionLocal
 import app.modules.models  # Ensure all ORM models are registered
-from app.modules.auth.models import User, UserRole, UserStatus
+from app.modules.users.models import User, UserRole, UserStatus
 from app.modules.audit.service import log_action
 from app.core.security import hash_password, validate_password_strength
 

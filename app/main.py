@@ -1,14 +1,12 @@
 import datetime as dt
-from fastapi import FastAPI, Request, Response, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-from slowapi.errors import RateLimitExceeded
-from sqlalchemy import text
-from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.core.config import settings
-from app.core.rate_limit import _rate_limit_exceeded_handler, limiter
-from app.db.session import SessionLocal
+from fastapi import FastAPI, Response, status
+from sqlalchemy import text
+
+from app.config import settings
+from app.core.exceptions import register_exception_handlers
+from app.core.middleware import register_middlewares
+from app.database.session import SessionLocal
 from app.modules import (
     academics,
     ai,
@@ -19,8 +17,11 @@ from app.modules import (
     examinations,
     fees,
     online_classroom,
+    parents,
     students,
     teachers,
+    timetable,
+    users,
 )
 
 app = FastAPI(
@@ -29,42 +30,17 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Attach slowapi rate limiter
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-
-
-# Security headers middleware
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        response: Response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        if settings.COOKIE_SECURE:
-            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        return response
-
-
-app.add_middleware(SecurityHeadersMiddleware)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-# GZip compression for payloads >= 1KB (70-85% size reduction)
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+register_middlewares(app)
+register_exception_handlers(app)
 
 # Include Domain Module Routers
 app.include_router(auth.router, prefix="/api/v1")
+app.include_router(users.router, prefix="/api/v1")
 app.include_router(students.router, prefix="/api/v1")
+app.include_router(parents.router, prefix="/api/v1")
 app.include_router(teachers.router, prefix="/api/v1")
 app.include_router(academics.router, prefix="/api/v1")
+app.include_router(timetable.router, prefix="/api/v1")
 app.include_router(attendance.router, prefix="/api/v1")
 app.include_router(examinations.router, prefix="/api/v1")
 app.include_router(fees.router, prefix="/api/v1")
@@ -119,4 +95,3 @@ def readiness_check(response: Response) -> dict:
             "error": str(exc),
             "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
         }
-

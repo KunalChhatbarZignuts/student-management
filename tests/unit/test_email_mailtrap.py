@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.core.email import (
+from app.integrations.email import (
     ConsoleEmailBackend,
     SMTPEmailBackend,
     get_email_backend,
@@ -142,7 +142,7 @@ def test_smtp_send_email_raises_on_connection_error():
 
 
 def test_send_invite_email_integration():
-    with patch("app.core.email.get_email_backend") as mock_get_backend:
+    with patch("app.integrations.email.service.get_email_backend") as mock_get_backend:
         mock_backend = MagicMock()
         mock_get_backend.return_value = mock_backend
 
@@ -157,7 +157,7 @@ def test_send_invite_email_integration():
 
 
 def test_send_password_reset_email_integration():
-    with patch("app.core.email.get_email_backend") as mock_get_backend:
+    with patch("app.integrations.email.service.get_email_backend") as mock_get_backend:
         mock_backend = MagicMock()
         mock_get_backend.return_value = mock_backend
 
@@ -173,7 +173,7 @@ def test_send_password_reset_email_integration():
 
 def test_send_password_reset_email_graceful_on_error():
     """Verify that an SMTP failure does not raise an unhandled exception."""
-    with patch("app.core.email.get_email_backend") as mock_get_backend:
+    with patch("app.integrations.email.service.get_email_backend") as mock_get_backend:
         mock_backend = MagicMock()
         mock_backend.send_email.side_effect = Exception("SMTP Connection Failed")
         mock_get_backend.return_value = mock_backend
@@ -186,8 +186,8 @@ def test_forgot_password_endpoint_triggers_email():
     """Verify that POST /api/v1/auth/forgot-password enqueues send_password_reset_email in BackgroundTasks."""
     from fastapi.testclient import TestClient
     from app.main import app as fastapi_app
-    from app.core.deps import get_db
-    from app.modules.auth.models import User, UserStatus
+    from app.dependencies import get_db
+    from app.modules.users.models import User, UserStatus
     import uuid
 
     mock_user = User(

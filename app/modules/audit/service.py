@@ -1,10 +1,13 @@
-import datetime as dt
+"""Audit logging service and query orchestration."""
+
 import uuid
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.modules.audit.models import AuditLog
+from app.modules.audit.repository import AuditRepository
+from app.modules.audit.schemas import AuditLogListResponse, AuditLogRead
 
 
 def log_action(
@@ -18,16 +21,45 @@ def log_action(
     ip: str | None = None,
 ) -> AuditLog:
     """Record an immutable security and operational event in audit_logs table."""
-    audit_entry = AuditLog(
-        actor_user_id=actor_user_id,
+    return AuditRepository.create_log(
+        db,
         action=action,
         entity_type=entity_type,
-        entity_id=str(entity_id) if entity_id else None,
-        metadata_=metadata or {},
+        actor_user_id=actor_user_id,
+        entity_id=entity_id,
+        metadata=metadata,
         ip=ip,
-        created_at=dt.datetime.now(dt.timezone.utc),
+        commit=True,
     )
-    db.add(audit_entry)
-    db.commit()
-    return audit_entry
 
+
+def list_audit_logs(
+    db: Session,
+    *,
+    skip: int = 0,
+    limit: int = 50,
+    action: str | None = None,
+    actor_email: str | None = None,
+) -> AuditLogListResponse:
+    """Retrieve paginated immutable security and admin action audit logs."""
+    logs, total = AuditRepository.list_logs(
+        db,
+        skip=skip,
+        limit=limit,
+        action=action,
+        actor_email=actor_email,
+    )
+    items = [
+        AuditLogRead(
+            id=log.id,
+            actor_email=log.actor.email if log.actor else None,
+            action=log.action,
+            entity_type=log.entity_type,
+            entity_id=log.entity_id,
+            ip=log.ip,
+            metadata=log.metadata_,
+            created_at=log.created_at,
+        )
+        for log in logs
+    ]
+    return AuditLogListResponse(items=items, total=total, skip=skip, limit=limit)
