@@ -7,8 +7,9 @@ from typing import Any
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from fastapi import HTTPException, status
+
 from app.config import settings
-from app.core.exceptions import BadRequestError, UnauthorizedError
 
 # Argon2 password hasher instance
 ph = PasswordHasher(
@@ -50,9 +51,15 @@ def verify_password(plain_password: str, hashed_password: str | None) -> bool:
 def validate_password_strength(password: str) -> None:
     """Enforce password rules: minimum 10 chars, rejection of common passwords."""
     if len(password) < 10:
-        raise BadRequestError("Password must be at least 10 characters long.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at least 10 characters long.",
+        )
     if password.lower() in COMMON_PASSWORDS:
-        raise BadRequestError("Password is too common. Please choose a more secure password.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password is too common. Please choose a more secure password.",
+        )
 
 
 def generate_secure_token() -> str:
@@ -116,7 +123,15 @@ def decode_token(token: str) -> dict[str, Any]:
         )
         return payload
     except jwt.ExpiredSignatureError:
-        raise UnauthorizedError("Token has expired")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has expired",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     except jwt.InvalidTokenError:
-        raise UnauthorizedError("Invalid token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
