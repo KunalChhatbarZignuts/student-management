@@ -82,14 +82,27 @@ def list_fee_components(
     status_filter: str | None = None,
     fee_type: str | None = None,
 ) -> list[FeeComponentResponse]:
-    stmt = select(FeeComponent)
-    if status_filter:
-        stmt = stmt.where(FeeComponent.status == status_filter)
-    if fee_type:
-        stmt = stmt.where(FeeComponent.fee_type == fee_type)
-    stmt = stmt.order_by(FeeComponent.name.asc())
-    components = db.execute(stmt).scalars().all()
-    return [FeeComponentResponse.model_validate(c) for c in components]
+    from app.core.cache import cache_service
+
+    key = cache_service.build_key(op="fee_components", status=status_filter, fee_type=fee_type)
+
+    def _load() -> list[FeeComponentResponse]:
+        stmt = select(FeeComponent)
+        if status_filter:
+            stmt = stmt.where(FeeComponent.status == status_filter)
+        if fee_type:
+            stmt = stmt.where(FeeComponent.fee_type == fee_type)
+        stmt = stmt.order_by(FeeComponent.name.asc())
+        components = db.execute(stmt).scalars().all()
+        return [FeeComponentResponse.model_validate(c) for c in components]
+
+    return cache_service.get_or_set_model_list(
+        "fees",
+        key,
+        _load,
+        item_type=FeeComponentResponse,
+        ttl=120,
+    )
 
 
 def create_fee_component(payload: FeeComponentCreate, db: Session) -> FeeComponentResponse:
@@ -111,6 +124,9 @@ def create_fee_component(payload: FeeComponentCreate, db: Session) -> FeeCompone
     db.add(component)
     db.commit()
     db.refresh(component)
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("fees")
     return FeeComponentResponse.model_validate(component)
 
 
@@ -140,6 +156,9 @@ def update_fee_component(
 
     db.commit()
     db.refresh(component)
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("fees")
     return FeeComponentResponse.model_validate(component)
 
 
@@ -153,35 +172,53 @@ def list_fee_structures(
     status_filter: str | None,
     db: Session,
 ) -> list[FeeStructureListItem]:
-    stmt = select(FeeStructure)
-    if academic_year_id:
-        stmt = stmt.where(FeeStructure.academic_year_id == academic_year_id)
-    if grade_id:
-        stmt = stmt.where(FeeStructure.grade_id == grade_id)
-    if status_filter:
-        stmt = stmt.where(FeeStructure.status == status_filter)
-    stmt = stmt.order_by(FeeStructure.created_at.desc())
+    from app.core.cache import cache_service
 
-    structures = db.execute(stmt).scalars().all()
-    results: list[FeeStructureListItem] = []
-    for s in structures:
-        results.append(
-            FeeStructureListItem(
-                id=s.id,
-                academic_year_id=s.academic_year_id,
-                academic_year_name=s.academic_year.name if s.academic_year else None,
-                grade_id=s.grade_id,
-                grade_name=s.grade.name if s.grade else None,
-                name=s.name,
-                total_amount=s.total_amount,
-                currency=s.currency,
-                status=s.status,
-                effective_date=s.effective_date,
-                items_count=len(s.items),
-                created_at=s.created_at,
+    key = cache_service.build_key(
+        op="fee_structures",
+        academic_year_id=academic_year_id,
+        grade_id=grade_id,
+        status=status_filter,
+    )
+
+    def _load() -> list[FeeStructureListItem]:
+        stmt = select(FeeStructure)
+        if academic_year_id:
+            stmt = stmt.where(FeeStructure.academic_year_id == academic_year_id)
+        if grade_id:
+            stmt = stmt.where(FeeStructure.grade_id == grade_id)
+        if status_filter:
+            stmt = stmt.where(FeeStructure.status == status_filter)
+        stmt = stmt.order_by(FeeStructure.created_at.desc())
+
+        structures = db.execute(stmt).scalars().all()
+        results: list[FeeStructureListItem] = []
+        for s in structures:
+            results.append(
+                FeeStructureListItem(
+                    id=s.id,
+                    academic_year_id=s.academic_year_id,
+                    academic_year_name=s.academic_year.name if s.academic_year else None,
+                    grade_id=s.grade_id,
+                    grade_name=s.grade.name if s.grade else None,
+                    name=s.name,
+                    total_amount=s.total_amount,
+                    currency=s.currency,
+                    status=s.status,
+                    effective_date=s.effective_date,
+                    items_count=len(s.items),
+                    created_at=s.created_at,
+                )
             )
-        )
-    return results
+        return results
+
+    return cache_service.get_or_set_model_list(
+        "fees",
+        key,
+        _load,
+        item_type=FeeStructureListItem,
+        ttl=120,
+    )
 
 
 def get_fee_structure_detail(structure_id: uuid.UUID, db: Session) -> FeeStructureResponse:
@@ -314,6 +351,9 @@ def create_fee_structure(
 
     db.commit()
     db.refresh(structure)
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("fees")
     return get_fee_structure_detail(structure.id, db)
 
 

@@ -155,6 +155,9 @@ def assign_teacher_subjects(
         results.append(new_ts)
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("teachers", "academics", "timetable")
 
     # Audit logging
     if actor_user_id:
@@ -302,6 +305,9 @@ def update_teacher_subject(
         ts.status = payload.status
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("teachers", "academics", "timetable")
     db.refresh(ts)
 
     if actor_user_id:
@@ -339,6 +345,9 @@ def deactivate_or_remove_teacher_subject(
         msg = "Subject assignment deactivated"
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("teachers", "academics", "timetable")
 
     if actor_user_id:
         log_action(

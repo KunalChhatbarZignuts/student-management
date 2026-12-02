@@ -6,6 +6,8 @@ from pydantic import BaseModel
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from app.core.constants import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+
 T = TypeVar("T")
 
 
@@ -21,15 +23,16 @@ def paginate_query(
     db: Session,
     query: Select,
     page: int = 1,
-    page_size: int = 50,
+    page_size: int = DEFAULT_PAGE_SIZE,
+    max_page_size: int = MAX_PAGE_SIZE,
 ) -> tuple[Sequence[Any], int, int]:
     """Execute an optimized count + offset/limit slice without loading full tables."""
     if page < 1:
         page = 1
     if page_size < 1:
-        page_size = 50
-    if page_size > 500:
-        page_size = 500
+        page_size = DEFAULT_PAGE_SIZE
+    if page_size > max_page_size:
+        page_size = max_page_size
 
     count_query = select(func.count()).select_from(query.order_by(None).subquery())
     total = db.execute(count_query).scalar_one()

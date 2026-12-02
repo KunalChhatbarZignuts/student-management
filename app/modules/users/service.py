@@ -31,8 +31,15 @@ from app.modules.users.schemas import (
 
 
 def get_system_overview(db: Session) -> SystemOverviewResponse:
-    counts = UserRepository.get_system_counts(db)
-    return SystemOverviewResponse(**counts, system_status="healthy")
+    from app.core.cache import cache_service
+
+    return cache_service.get_or_set_model(
+        "users",
+        "system_overview",
+        lambda: SystemOverviewResponse(**UserRepository.get_system_counts(db), system_status="healthy"),
+        model_type=SystemOverviewResponse,
+        ttl=30,
+    )
 
 
 def create_admin_account(
@@ -96,6 +103,9 @@ def create_admin_account(
         ip=ip,
     )
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("users")
     db.refresh(new_admin)
 
     if raw_token:
@@ -132,6 +142,9 @@ def update_admin_permissions(
         ip=ip,
     )
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("users")
     db.refresh(admin_user)
     return UserRead.model_validate(admin_user)
 
@@ -145,19 +158,32 @@ def list_users(
     skip: int = 0,
     limit: int = 20,
 ) -> PaginatedUsersResponse:
-    users, total = UserRepository.list_paginated(
-        db,
-        role=role,
-        status=status_filter,
-        search=search,
-        skip=skip,
-        limit=limit,
-    )
-    return PaginatedUsersResponse(
-        items=[UserRead.model_validate(u) for u in users],
-        total=total,
-        skip=skip,
-        limit=limit,
+    from app.core.cache import cache_service
+
+    key = cache_service.build_key(role=role, status=status_filter, search=search, skip=skip, limit=limit)
+
+    def _load() -> PaginatedUsersResponse:
+        users, total = UserRepository.list_paginated(
+            db,
+            role=role,
+            status=status_filter,
+            search=search,
+            skip=skip,
+            limit=limit,
+        )
+        return PaginatedUsersResponse(
+            items=[UserRead.model_validate(u) for u in users],
+            total=total,
+            skip=skip,
+            limit=limit,
+        )
+
+    return cache_service.get_or_set_model(
+        "users",
+        key,
+        _load,
+        model_type=PaginatedUsersResponse,
+        ttl=30,
     )
 
 
@@ -183,6 +209,9 @@ def suspend_user_account(
     auth_service.revoke_all_user_tokens(db, user.id)
     log_action(db, actor_user_id=actor.id, action="user_suspended", entity_type="user", entity_id=str(user.id), ip=ip)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("users")
 
     return UserStatusUpdateResponse(
         id=user.id,
@@ -206,6 +235,9 @@ def activate_user_account(
     user.locked_until = None
     log_action(db, actor_user_id=actor.id, action="user_activated", entity_type="user", entity_id=str(user.id), ip=ip)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("users")
 
     return UserStatusUpdateResponse(
         id=user.id,
@@ -230,6 +262,9 @@ def deactivate_user_account(
     auth_service.revoke_all_user_tokens(db, user.id)
     log_action(db, actor_user_id=actor.id, action="user_deactivated", entity_type="user", entity_id=str(user.id), ip=ip)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("users")
 
     return UserStatusUpdateResponse(
         id=user.id,
@@ -264,6 +299,9 @@ def resend_user_invite(
     )
     user.status = UserStatus.INVITED.value
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("users")
 
     send_invite_email(user.email, raw_token)
     log_action(db, actor_user_id=actor_user_id, action="invite_resent", entity_type="user", entity_id=str(user.id), ip=ip)
@@ -293,6 +331,9 @@ def trigger_user_password_reset(
         expires_at=expires_at,
     )
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("users")
 
     send_password_reset_email(user.email, raw_token)
     log_action(

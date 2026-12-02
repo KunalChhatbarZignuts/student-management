@@ -86,6 +86,9 @@ def assign_class_teacher(
     )
     db.add(new_assignment)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("teachers", "academics", "timetable")
     db.refresh(new_assignment)
 
     log_action(
@@ -129,6 +132,9 @@ def remove_class_teacher(
     current_active.is_active = False
     current_active.end_date = date.today()
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("teachers", "academics", "timetable")
 
     log_action(
         db,

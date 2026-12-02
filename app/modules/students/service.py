@@ -754,6 +754,9 @@ def create_student(
         send_invite_email(user.email, raw_invite_token)
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("students", "users", "academics")
 
     log_action(
         db,
@@ -786,16 +789,49 @@ def create_student(
 
 
 def list_students(
-    db: Session, *, search: str | None = None, status_filter: str | None = None, skip: int = 0, limit: int = 20
+    db: Session,
+    *,
+    search: str | None = None,
+    status_filter: str | None = None,
+    grade_id: uuid.UUID | None = None,
+    section_id: uuid.UUID | None = None,
+    skip: int = 0,
+    limit: int = 20,
 ) -> PaginatedStudentsResponse:
-    students, total = StudentRepository.list_paginated(
-        db, status=status_filter, search=search, skip=skip, limit=limit
-    )
-    return PaginatedStudentsResponse(
-        items=[StudentResponse.model_validate(st) for st in students],
-        total=total,
+    from app.core.cache import cache_service
+
+    cache_key = cache_service.build_key(
+        search=search,
+        status=status_filter,
+        grade_id=grade_id,
+        section_id=section_id,
         skip=skip,
         limit=limit,
+    )
+
+    def _load() -> PaginatedStudentsResponse:
+        students, total = StudentRepository.list_paginated(
+            db,
+            status=status_filter,
+            search=search,
+            grade_id=grade_id,
+            section_id=section_id,
+            skip=skip,
+            limit=limit,
+        )
+        return PaginatedStudentsResponse(
+            items=[StudentResponse.model_validate(st) for st in students],
+            total=total,
+            skip=skip,
+            limit=limit,
+        )
+
+    return cache_service.get_or_set_model(
+        "students",
+        cache_key,
+        _load,
+        model_type=PaginatedStudentsResponse,
+        ttl=30,
     )
 
 
@@ -994,6 +1030,9 @@ def update_student(
 
     db.commit()
     db.refresh(student)
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("students", "users", "academics")
 
     log_action(
         db,
@@ -1101,6 +1140,9 @@ def delete_student(
         ip=ip,
     )
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("students", "users", "academics")
 
     return StudentDeleteResponse(
         id=student.id,

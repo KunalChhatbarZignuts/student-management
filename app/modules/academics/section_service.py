@@ -87,6 +87,9 @@ def create_section(
         db.add(assignment)
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("academics", "students", "timetable")
     db.refresh(section)
 
     log_action(
@@ -144,6 +147,9 @@ def update_section(
         section.class_capacity = payload.class_capacity
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("academics", "students", "timetable")
     db.refresh(section)
 
     log_action(
@@ -182,6 +188,9 @@ def update_section_status(
 
     section.status = status_val
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("academics", "students", "timetable")
     db.refresh(section)
 
     log_action(
@@ -251,33 +260,54 @@ def list_sections(
     size: int = 20,
     search: str | None = None,
 ) -> SectionListResponse:
-    query = select(Section)
+    from app.core.cache import cache_service
 
-    if grade_id:
-        query = query.where(Section.grade_id == grade_id)
-    if academic_year_id:
-        query = query.where(Section.academic_year_id == academic_year_id)
-    if status_filter:
-        query = query.where(Section.status == status_filter)
-    if search:
-        s = f"%{search.strip()}%"
-        query = query.where(or_(Section.name.ilike(s), Section.code.ilike(s)))
-
-    total = db.execute(select(func.count()).select_from(query.subquery())).scalar_one()
-
-    sections = db.execute(
-        query.order_by(Section.name.asc())
-        .offset((page - 1) * size)
-        .limit(size)
-    ).scalars().all()
-
-    items = [get_section_response(s, db) for s in sections]
-
-    return SectionListResponse(
-        items=items,
-        total=total,
+    key = cache_service.build_key(
+        op="list_sections",
+        grade_id=grade_id,
+        academic_year_id=academic_year_id,
+        status=status_filter,
         page=page,
         size=size,
+        search=search,
+    )
+
+    def _load() -> SectionListResponse:
+        query = select(Section)
+
+        if grade_id:
+            query = query.where(Section.grade_id == grade_id)
+        if academic_year_id:
+            query = query.where(Section.academic_year_id == academic_year_id)
+        if status_filter:
+            query = query.where(Section.status == status_filter)
+        if search:
+            s = f"%{search.strip()}%"
+            query = query.where(or_(Section.name.ilike(s), Section.code.ilike(s)))
+
+        total = db.execute(select(func.count()).select_from(query.subquery())).scalar_one()
+
+        sections = db.execute(
+            query.order_by(Section.name.asc())
+            .offset((page - 1) * size)
+            .limit(size)
+        ).scalars().all()
+
+        items = [get_section_response(s, db) for s in sections]
+
+        return SectionListResponse(
+            items=items,
+            total=total,
+            page=page,
+            size=size,
+        )
+
+    return cache_service.get_or_set_model(
+        "academics",
+        key,
+        _load,
+        model_type=SectionListResponse,
+        ttl=60,
     )
 
 

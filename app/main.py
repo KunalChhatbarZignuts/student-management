@@ -4,8 +4,10 @@ from fastapi import FastAPI, Response, status
 from sqlalchemy import text
 
 from app.config import settings
+from app.core.cache import cache_service
 from app.core.exceptions import register_exception_handlers
 from app.core.middleware import register_middlewares
+from app.core.rate_limit import limiter
 from app.database.session import SessionLocal
 from app.modules import (
     academics,
@@ -51,6 +53,7 @@ app.include_router(audit.router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Root"])
+@limiter.exempt
 def root() -> dict:
     return {
         "message": f"{settings.PROJECT_NAME} is running",
@@ -63,6 +66,7 @@ def root() -> dict:
 
 
 @app.get("/health", tags=["Health"])
+@limiter.exempt
 def health_check() -> dict:
     """Liveness probe: verifies the application process is running."""
     return {
@@ -74,8 +78,10 @@ def health_check() -> dict:
 
 @app.get("/health/ready", tags=["Health"])
 @app.get("/ready", tags=["Health"])
+@limiter.exempt
 def readiness_check(response: Response) -> dict:
-    """Readiness probe: verifies database connectivity before routing traffic."""
+    """Readiness probe: verifies database and cache status before routing traffic."""
+    redis_status = cache_service.status()
     try:
         db = SessionLocal()
         try:
@@ -85,6 +91,7 @@ def readiness_check(response: Response) -> dict:
         return {
             "status": "ready",
             "database": "connected",
+            "redis": redis_status,
             "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
         }
     except Exception as exc:
@@ -92,6 +99,7 @@ def readiness_check(response: Response) -> dict:
         return {
             "status": "unhealthy",
             "database": "disconnected",
+            "redis": redis_status,
             "error": str(exc),
             "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
         }

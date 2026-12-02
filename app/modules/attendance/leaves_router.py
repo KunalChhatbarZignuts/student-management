@@ -160,6 +160,8 @@ def get_all_leaves_for_monitoring(
     start_date: dt.date | None = Query(None),
     end_date: dt.date | None = Query(None),
     query: str | None = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     """Admin Portal: read-only monitoring oversight for all leave applications across the school."""
@@ -173,4 +175,6 @@ def get_all_leaves_for_monitoring(
         end_date=end_date,
         query=query,
         db=db,
+        skip=skip,
+        limit=limit,
     )

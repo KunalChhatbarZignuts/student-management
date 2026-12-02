@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.core.constants import UserRole
+from app.core.constants import MAX_PAGE_SIZE, UserRole
 from app.dependencies import (
     get_current_parent,
     get_current_student,
@@ -57,11 +57,15 @@ def list_examinations_admin(
     academic_year_id: uuid.UUID | None = None,
     term: str | None = None,
     status_filter: str | None = Query(default=None, alias="status"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(MAX_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(admin_only),
     db: Session = Depends(get_db),
 ):
-    """List all examinations with optional academic year, term, and status filters."""
-    return examination_service.list_examinations(academic_year_id, term, status_filter, db)
+    """List examinations with optional filters and bounded pagination."""
+    return examination_service.list_examinations(
+        academic_year_id, term, status_filter, db, skip=skip, limit=limit
+    )
 
 
 @router.post("/admin/examinations", response_model=ExaminationResponse, status_code=status.HTTP_201_CREATED)

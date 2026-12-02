@@ -76,6 +76,9 @@ def ensure_default_grading_scale(db: Session) -> None:
         )
         db.add(scale_tier)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
 
 
 def calculate_grade(percentage: float, scale_name: str, db: Session) -> tuple[str, bool]:
@@ -106,11 +109,22 @@ def calculate_grade(percentage: float, scale_name: str, db: Session) -> tuple[st
 
 
 def list_grading_scales(db: Session) -> list[GradingScaleResponse]:
-    ensure_default_grading_scale(db)
-    scales = db.execute(
-        select(GradingScale).where(GradingScale.status == "active").order_by(GradingScale.name, GradingScale.min_percentage.desc())
-    ).scalars().all()
-    return [GradingScaleResponse.model_validate(s) for s in scales]
+    from app.core.cache import cache_service
+
+    def _load() -> list[GradingScaleResponse]:
+        ensure_default_grading_scale(db)
+        scales = db.execute(
+            select(GradingScale).where(GradingScale.status == "active").order_by(GradingScale.name, GradingScale.min_percentage.desc())
+        ).scalars().all()
+        return [GradingScaleResponse.model_validate(s) for s in scales]
+
+    return cache_service.get_or_set_model_list(
+        "examinations",
+        "grading_scales",
+        _load,
+        item_type=GradingScaleResponse,
+        ttl=120,
+    )
 
 
 def create_grading_tier(payload: GradingScaleCreate, db: Session) -> GradingScaleResponse:
@@ -123,6 +137,9 @@ def create_grading_tier(payload: GradingScaleCreate, db: Session) -> GradingScal
     tier = GradingScale(**payload.model_dump())
     db.add(tier)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
     db.refresh(tier)
     return GradingScaleResponse.model_validate(tier)
 
@@ -154,6 +171,9 @@ def create_examination(payload: ExaminationCreate, db: Session) -> ExaminationRe
     )
     db.add(exam)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
     db.refresh(exam)
     return _build_examination_response(exam, db)
 
@@ -163,17 +183,40 @@ def list_examinations(
     term: str | None = None,
     status_filter: str | None = None,
     db: Session = None,  # type: ignore
+    *,
+    skip: int = 0,
+    limit: int = 100,
 ) -> list[ExaminationResponse]:
-    query = select(Examination).order_by(Examination.start_date.desc())
-    if academic_year_id:
-        query = query.where(Examination.academic_year_id == academic_year_id)
-    if term:
-        query = query.where(Examination.term == term)
-    if status_filter:
-        query = query.where(Examination.status == status_filter)
+    from app.core.cache import cache_service
 
-    exams = db.execute(query).scalars().all()
-    return [_build_examination_response(e, db) for e in exams]
+    key = cache_service.build_key(
+        op="list_examinations",
+        academic_year_id=academic_year_id,
+        term=term,
+        status=status_filter,
+        skip=skip,
+        limit=limit,
+    )
+
+    def _load() -> list[ExaminationResponse]:
+        query = select(Examination).order_by(Examination.start_date.desc())
+        if academic_year_id:
+            query = query.where(Examination.academic_year_id == academic_year_id)
+        if term:
+            query = query.where(Examination.term == term)
+        if status_filter:
+            query = query.where(Examination.status == status_filter)
+
+        exams = db.execute(query.offset(skip).limit(limit)).scalars().all()
+        return [_build_examination_response(e, db) for e in exams]
+
+    return cache_service.get_or_set_model_list(
+        "examinations",
+        key,
+        _load,
+        item_type=ExaminationResponse,
+        ttl=60,
+    )
 
 
 def get_examination(examination_id: uuid.UUID, db: Session) -> ExaminationResponse:
@@ -201,6 +244,9 @@ def update_examination(examination_id: uuid.UUID, payload: ExaminationUpdate, db
         setattr(exam, k, v)
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
     db.refresh(exam)
     return _build_examination_response(exam, db)
 
@@ -213,6 +259,9 @@ def delete_examination(examination_id: uuid.UUID, db: Session) -> None:
         raise BadRequestError("Completed examinations cannot be deleted")
     db.delete(exam)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
 
 
 def get_dashboard_metrics(db: Session) -> ExaminationDashboardMetrics:
@@ -379,6 +428,9 @@ def create_schedule_slot(payload: ExaminationScheduleCreate, db: Session) -> Exa
     )
     db.add(sched)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
     db.refresh(sched)
     return _build_schedule_response(sched, db)
 
@@ -447,6 +499,9 @@ def update_schedule_slot(
         setattr(sched, k, v)
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
     db.refresh(sched)
     return _build_schedule_response(sched, db)
 
@@ -467,6 +522,9 @@ def delete_schedule_slot(schedule_id: uuid.UUID, db: Session) -> None:
 
     db.delete(sched)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
 
 
 def _check_holiday_conflict(exam_date: dt.date, grade_id: uuid.UUID, section_id: uuid.UUID, db: Session) -> None:
@@ -775,6 +833,9 @@ def save_schedule_marks(
             record.status = new_status
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
 
     # If this is a final submission or draft remarks provided, update/create consolidated StudentExamResult
     if is_submit or payload.teacher_remarks:
@@ -831,6 +892,9 @@ def _recalculate_section_results(
                 m.status = MarksStatus.SUBMITTED.value
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
 
 
 # ---------------------------------------------------------------------------
@@ -881,6 +945,9 @@ def publish_results(
             exam.status = ExamStatus.COMPLETED.value
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
     return count
 
 
@@ -919,6 +986,9 @@ def unpublish_results(
             exam.status = ExamStatus.SCHEDULED.value
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("examinations")
     return count
 
 

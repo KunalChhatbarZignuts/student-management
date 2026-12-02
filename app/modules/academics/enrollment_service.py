@@ -611,7 +611,11 @@ def get_enrollment_dashboard_metrics(
 
 
 def get_unassigned_students(
-    academic_year_id: uuid.UUID | None, db: Session
+    academic_year_id: uuid.UUID | None,
+    db: Session,
+    *,
+    skip: int = 0,
+    limit: int = 100,
 ) -> list[UnassignedStudentItem]:
     """Retrieve admitted active students not yet assigned to an active section."""
     if not academic_year_id:
@@ -638,6 +642,8 @@ def get_unassigned_students(
 
     students = db.execute(
         query.order_by(Student.admission_date.desc(), Student.first_name.asc())
+        .offset(skip)
+        .limit(limit)
     ).scalars().all()
 
     return [
@@ -743,6 +749,9 @@ def bulk_enroll_students(
         enrolled_ids.append(st.id)
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("students", "academics", "parents", "timetable")
 
     log_action(
         db,
@@ -873,6 +882,9 @@ def execute_student_transfer(
 
     db.commit()
     db.refresh(transfer_rec)
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("students", "academics", "parents", "timetable")
 
     actor_user = db.get(User, actor_user_id) if actor_user_id else None
     from_year = db.get(AcademicYear, active_enrollment.academic_year_id)
@@ -920,6 +932,9 @@ def list_transfer_records(
     academic_year_id: uuid.UUID | None,
     student_id: uuid.UUID | None,
     db: Session,
+    *,
+    skip: int = 0,
+    limit: int = 100,
 ) -> list[StudentTransferRecordResponse]:
     """Retrieve institution-wide student transfer records."""
     query = select(StudentTransferRecord)
@@ -932,6 +947,8 @@ def list_transfer_records(
         )
     records = db.execute(
         query.order_by(StudentTransferRecord.transfer_date.desc(), StudentTransferRecord.created_at.desc())
+        .offset(skip)
+        .limit(limit)
     ).scalars().all()
 
     items: list[StudentTransferRecordResponse] = []

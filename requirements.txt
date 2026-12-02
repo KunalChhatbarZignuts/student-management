@@ -14,8 +14,9 @@ alembic==1.20.1
 argon2-cffi==25.1.0
 PyJWT==2.15.1
 
-# Rate limiting
+# Rate limiting & Caching
 slowapi==0.1.10
+redis==5.2.1
 
 # Utilities
 python-dotenv==1.2.4

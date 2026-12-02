@@ -21,6 +21,7 @@ Features JWT authentication, role-based access control (RBAC), academic structur
 | **pydantic-settings** | `2.16.2` | Environment variables loading (`.env`) |
 | **argon2-cffi** | `25.1.0` | Password hashing (Argon2id algorithm) |
 | **PyJWT** | `2.15.1` | JWT access and restricted token signing |
+| **redis** | `5.2.1` | Distributed read-through response caching & shared rate-limit store |
 | **slowapi** | `0.1.10` | IP-based sliding-window API rate limiting |
 | **livekit-api** | `2.0.1` | WebRTC online classroom tokens & server API |
 | **razorpay** | `2.0.1` | Fee payment gateway API & webhooks |
@@ -59,11 +60,12 @@ student-management/
 │   ├── dependencies.py                 # Cross-module FastAPI Depends() providers (auth, roles, current profiles)
 │   │
 │   ├── core/                           # Pure infrastructure (zero imports from app.modules)
-│   │   ├── constants.py                # UserRole, UserStatus, security constants
-│   │   ├── exceptions.py               # DomainException hierarchy & FastAPI HTTP mapping handlers
+│   │   ├── cache.py                    # Redis CacheService with O(1) epoch invalidation & circuit breaker
+│   │   ├── constants.py                # UserRole, UserStatus, pagination bounds (DEFAULT/MAX_PAGE_SIZE)
+│   │   ├── exceptions.py               # DomainException hierarchy, DB pool 503 resilience & HTTP handlers
 │   │   ├── logging.py                  # Structured application logging setup
-│   │   ├── middleware.py               # SecurityHeadersMiddleware, CORS, GZip registration
-│   │   ├── rate_limit.py               # slowapi Limiter instance & 429 handler
+│   │   ├── middleware.py               # FastAPIRateLimitMiddleware, SecurityHeadersMiddleware, CORS, GZip
+│   │   ├── rate_limit.py               # slowapi Limiter (Redis store + memory fallback) & 429 handler
 │   │   └── security.py                 # Argon2id hashing, password validation, PyJWT encode/decode
 │   │
 │   ├── database/                       # Database engine, sessions, and transaction boundaries
@@ -168,9 +170,18 @@ Allowed import directions are strictly one-way (acyclic):
 
 - **Declarative Base**: All ORM models inherit from `Base` and optionally `TimestampMixin` defined in `app/database/base.py`.
 - **Model Discovery**: `app/modules/models.py` imports every ORM model across all 14 modules so `Base.metadata` and `alembic/env.py` discover the full schema deterministically.
-- **Request Session Lifecycle (`app/database/session.py`)**: `get_db()` manages per-request sessions with `expire_on_commit=False` and `pool_pre_ping=True`, calling `db.rollback()` on exceptions before closing.
+- **Request Session Lifecycle (`app/database/session.py`)**: `get_db()` manages per-request sessions with `expire_on_commit=False`, `pool_pre_ping=True`, configurable QueuePool limits (`DB_POOL_SIZE=10`, `DB_MAX_OVERFLOW=10`, `DB_POOL_TIMEOUT=10`, `DB_POOL_RECYCLE=300`), and Postgres `statement_timeout` (`DB_STATEMENT_TIMEOUT_MS=10000`), calling `db.rollback()` on exceptions before closing. Size production workers so `WEB_CONCURRENCY × (DB_POOL_SIZE + DB_MAX_OVERFLOW)` remains below PostgreSQL `max_connections`.
 - **Multi-Repository Coordination (`app/database/transaction.py`)**: Complex multi-step workflows can coordinate flushes, commits, and automatic exception rollbacks using `UnitOfWork(db)` or `@contextmanager def transactional(db)`.
-- **Alembic Safety**: Migrations under `alembic/` preserve all existing table names, columns, indexes, constraints, and migration revision history (`alembic current`). Moving or refactoring Python modules does not alter database DDL.
+- **Alembic Safety**: Migrations under `alembic/` preserve all existing table names, columns, indexes, constraints, and migration revision history (`alembic current`), including additive composite performance indexes (`a1b2c3d4e5f6`).
+
+---
+
+## Production Resilience, Caching & Pagination Protection
+
+- **Strict Pagination Bounds (`MAX_PAGE_SIZE = 100`)**: List and monitoring endpoints across `students`, `teachers`, `parents`, `users`, `academics/enrollments`, `attendance/leaves`, `attendance/absence-notifications`, `examinations`, and `shared/pagination.py` reject oversized limits (`> 100`) or negative offsets cleanly with HTTP `422`.
+- **Redis Read-Through Caching (`app/core/cache.py`)**: `cache_service` caches high-traffic directory/reference reads across `students`, `teachers`, `parents`, `users`, `academics`, `timetable`, `fees`, and `examinations`, plus AI study session/routine ephemeral state, using atomic $O(1)$ namespace epochs invalidated automatically on every mutation. If Redis is offline, a 30-second circuit breaker bypasses cache calls transparently with zero downtime.
+- **Global Rate Limiting (`app/core/rate_limit.py`)**: `FastAPIRateLimitMiddleware` enforces a global `slowapi` quota (`RATE_LIMIT_DEFAULT=300/minute`) across FastAPI `_IncludedRouter` trees backed by Redis (automatic in-memory fallback when Redis is unreachable), returning HTTP `429` with `Retry-After: 60` while exempting health probes (`/health`, `/health/ready`, `/ready`) and CORS preflight `OPTIONS`.
+- **Database Pool Saturation Resilience (`app/core/exceptions.py`)**: Pool exhaustion (`SQLAlchemyTimeoutError`) and transient operational errors map cleanly to HTTP `503 Service Unavailable` with `Retry-After: 5` instead of uncaught crashes.
 
 ---
 
@@ -298,4 +309,6 @@ PYTHONPATH=. ./venv/bin/python app/cli/provision_super_admin.py
 - [x] **Transaction Safety:** Explicit `db.rollback()` inside `get_db()` plus `UnitOfWork` / `transactional()` for multi-repository commits.
 - [x] **N+1 Query Prevention:** Queries use `selectinload` and `joinedload` for single-query relationship retrieval.
 - [x] **Context-Derived RBAC:** Class Teacher authorization resolves dynamically from database assignments.
+- [x] **Pagination Caps & Pool Guardrails:** `le=100` enforced across list endpoints, QueuePool + Postgres `statement_timeout` bounds, and `503` pool-busy handling.
+- [x] **Redis Read-Through Cache & Global Rate Limiting:** $O(1)$ epoch namespace invalidation with offline circuit-breaker fallback + global `slowapi` rate limiting (`429` + `Retry-After`).
 - [x] **Comprehensive Audit Trail:** Immutable JSONB operational logging in PostgreSQL (`audit_logs`, `attendance_audit_history`).

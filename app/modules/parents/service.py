@@ -135,11 +135,24 @@ def _build_parent_with_children(db: Session, parent: Parent, user: User | None) 
 def list_parents(
     db: Session, *, skip: int = 0, limit: int = 50, search: str | None = None, status_filter: str | None = None
 ) -> PaginatedParentsResponse:
-    parents, total = ParentRepository.list_paginated(
-        db, skip=skip, limit=limit, search=search, status=status_filter
+    from app.core.cache import cache_service
+
+    key = cache_service.build_key(skip=skip, limit=limit, search=search, status=status_filter)
+
+    def _load() -> PaginatedParentsResponse:
+        parents, total = ParentRepository.list_paginated(
+            db, skip=skip, limit=limit, search=search, status=status_filter
+        )
+        items = [_build_parent_with_children(db, p, users_service.get_user_by_id(db, p.user_id)) for p in parents]
+        return PaginatedParentsResponse(items=items, total=total, skip=skip, limit=limit)
+
+    return cache_service.get_or_set_model(
+        "parents",
+        key,
+        _load,
+        model_type=PaginatedParentsResponse,
+        ttl=30,
     )
-    items = [_build_parent_with_children(db, p, users_service.get_user_by_id(db, p.user_id)) for p in parents]
-    return PaginatedParentsResponse(items=items, total=total, skip=skip, limit=limit)
 
 
 def create_parent(
@@ -187,6 +200,9 @@ def create_parent(
         send_invite_email(user.email, raw_token)
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
     db.refresh(parent)
 
     log_action(
@@ -273,6 +289,9 @@ def update_parent(
         parent.profile_image = payload.profile_image
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
     db.refresh(parent)
     user = users_service.get_user_by_id(db, parent.user_id)
 
@@ -312,6 +331,9 @@ def update_parent_status(
 
     user.status = payload.status
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
     db.refresh(user)
 
     log_action(
@@ -364,6 +386,9 @@ def delete_parent(
         ip=ip,
     )
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
 
     return ParentDeleteResponse(
         id=parent.id,
@@ -391,6 +416,9 @@ def resend_parent_invite(
     )
     user.status = UserStatus.INVITED.value
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
 
     send_invite_email(user.email, raw_token)
     log_action(
@@ -479,6 +507,9 @@ def link_parent_student(
             student.guardian_email = p_user.email
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
     db.refresh(link)
 
     log_action(
@@ -553,6 +584,9 @@ def update_parent_child_relationship(
         link.status = payload.status
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
     db.refresh(link)
 
     log_action(
@@ -588,6 +622,9 @@ def unlink_parent_student(
 
     link.status = "inactive"
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
 
     log_action(
         db,
@@ -623,6 +660,9 @@ def update_parent_own_profile(
         parent.profile_image = payload.profile_image
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("parents", "users")
     db.refresh(parent)
 
     log_action(

@@ -319,6 +319,9 @@ def process_student_admission(
 
     db.commit()
     db.refresh(admission)
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("students", "users", "academics", "parents")
 
     # 13. Audit Log
     log_action(

@@ -304,6 +304,9 @@ def execute_academic_year_rollover(
             fee_assignments_created += 1
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("academics", "students", "fees", "timetable", "teachers")
 
     return RolloverExecutionResponse(
         source_year_id=source_year.id,

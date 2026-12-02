@@ -31,12 +31,18 @@ class StudentRepository:
         *,
         status: str | None = None,
         search: str | None = None,
+        grade_id: uuid.UUID | None = None,
+        section_id: uuid.UUID | None = None,
         skip: int = 0,
         limit: int = 20,
     ) -> tuple[list[Student], int]:
         query = select(Student)
         if status:
             query = query.where(Student.status == status.lower())
+        if grade_id:
+            query = query.where(Student.current_grade_id == grade_id)
+        if section_id:
+            query = query.where(Student.current_section_id == section_id)
         if search:
             s = f"%{search.strip().lower()}%"
             query = query.where(

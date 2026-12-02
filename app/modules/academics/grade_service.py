@@ -85,6 +85,9 @@ def create_grade(
     )
     db.add(grade)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("academics", "students", "timetable", "fees")
     db.refresh(grade)
 
     log_action(
@@ -187,6 +190,9 @@ def update_grade(
             grade.coordinator_teacher_id = None
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("academics", "students", "timetable", "fees")
     db.refresh(grade)
 
     log_action(
@@ -235,6 +241,9 @@ def update_grade_status(
 
     grade.status = status_val
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("academics", "students", "timetable", "fees")
     db.refresh(grade)
 
     log_action(
@@ -281,31 +290,51 @@ def list_grades(
     academic_year_id: uuid.UUID | None = None,
     status_filter: str | None = None,
 ) -> GradeListResponse:
-    query = select(Grade)
+    from app.core.cache import cache_service
 
-    if academic_year_id:
-        query = query.where(Grade.academic_year_id == academic_year_id)
-    if status_filter:
-        query = query.where(Grade.status == status_filter)
-    if search:
-        s = f"%{search.strip()}%"
-        query = query.where(or_(Grade.name.ilike(s), Grade.code.ilike(s)))
-
-    total = db.execute(select(func.count()).select_from(query.subquery())).scalar_one()
-
-    grades = db.execute(
-        query.order_by(Grade.level.asc(), Grade.name.asc())
-        .offset((page - 1) * size)
-        .limit(size)
-    ).scalars().all()
-
-    items = [get_grade_response(g, db) for g in grades]
-
-    return GradeListResponse(
-        items=items,
-        total=total,
+    key = cache_service.build_key(
+        op="list_grades",
         page=page,
         size=size,
+        search=search,
+        academic_year_id=academic_year_id,
+        status=status_filter,
+    )
+
+    def _load() -> GradeListResponse:
+        query = select(Grade)
+
+        if academic_year_id:
+            query = query.where(Grade.academic_year_id == academic_year_id)
+        if status_filter:
+            query = query.where(Grade.status == status_filter)
+        if search:
+            s = f"%{search.strip()}%"
+            query = query.where(or_(Grade.name.ilike(s), Grade.code.ilike(s)))
+
+        total = db.execute(select(func.count()).select_from(query.subquery())).scalar_one()
+
+        grades = db.execute(
+            query.order_by(Grade.level.asc(), Grade.name.asc())
+            .offset((page - 1) * size)
+            .limit(size)
+        ).scalars().all()
+
+        items = [get_grade_response(g, db) for g in grades]
+
+        return GradeListResponse(
+            items=items,
+            total=total,
+            page=page,
+            size=size,
+        )
+
+    return cache_service.get_or_set_model(
+        "academics",
+        key,
+        _load,
+        model_type=GradeListResponse,
+        ttl=60,
     )
 
 
@@ -350,7 +379,17 @@ def get_grade_response(grade: Grade, db: Session) -> GradeResponse:
 
 
 def list_academic_years(db: Session) -> list[AcademicYearResponse]:
+    from app.core.cache import cache_service
     from app.modules.academics.repository import AcademicsRepository
 
-    years = AcademicsRepository.ensure_default_academic_year(db)
-    return [AcademicYearResponse.model_validate(y) for y in years]
+    def _load() -> list[AcademicYearResponse]:
+        years = AcademicsRepository.ensure_default_academic_year(db)
+        return [AcademicYearResponse.model_validate(y) for y in years]
+
+    return cache_service.get_or_set_model_list(
+        "academics",
+        "academic_years",
+        _load,
+        item_type=AcademicYearResponse,
+        ttl=120,
+    )

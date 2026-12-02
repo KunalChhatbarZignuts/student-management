@@ -19,11 +19,14 @@ fi
 echo "==> Running database migrations to ensure schema is up-to-date..."
 ./venv/bin/alembic upgrade head || alembic upgrade head
 
-# 3. Determine worker count (default to 4 or CPU count based)
+# 3. Determine worker count and bounded DB pool budget (WORKERS * (DB_POOL_SIZE + DB_MAX_OVERFLOW) < Postgres max_connections)
 WORKERS=${WEB_CONCURRENCY:-4}
+export DB_POOL_SIZE=${DB_POOL_SIZE:-10}
+export DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
 PORT=${PORT:-8000}
 HOST=${HOST:-0.0.0.0}
 
+echo "==> DB Pool budget: $WORKERS workers x ($DB_POOL_SIZE + $DB_MAX_OVERFLOW) connections max"
 echo "==> Starting ASGI server with $WORKERS worker processes on $HOST:$PORT..."
 if command -v ./venv/bin/uvicorn >/dev/null 2>&1; then
     exec ./venv/bin/uvicorn app.main:app \

@@ -1,9 +1,9 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.constants import UserRole
+from app.core.constants import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, UserRole
 from app.dependencies import get_client_ip, get_db, require_roles
 from app.modules.academics import enrollment_service
 from app.modules.academics.grade_section_schemas import (
@@ -47,14 +47,20 @@ def list_students(
     status: str | None = None,
     grade_id: uuid.UUID | None = None,
     section_id: uuid.UUID | None = None,
-    skip: int = 0,
-    limit: int = 20,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(require_roles(UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value)),
     db: Session = Depends(get_db),
 ):
     """Admin Directory listing for all students with enrollment numbers, filters, and pagination."""
     return student_service.list_students(
-        db, search=search, status_filter=status, skip=skip, limit=limit
+        db,
+        search=search,
+        status_filter=status,
+        grade_id=grade_id,
+        section_id=section_id,
+        skip=skip,
+        limit=limit,
     )
 
 

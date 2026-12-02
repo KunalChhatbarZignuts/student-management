@@ -349,6 +349,9 @@ def create_substitution(
     db.add(sub)
     db.commit()
     db.refresh(sub)
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
 
     original_teacher = db.get(Teacher, entry.teacher_id)
     period = entry.period
@@ -391,6 +394,9 @@ def cancel_substitution(
         sub.notes = f"{sub.notes or ''} [Cancelled: {reason}]".strip()
     db.commit()
     db.refresh(sub)
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
 
     entry = db.get(TimetableEntry, sub.timetable_entry_id)
     original_teacher = db.get(Teacher, sub.original_teacher_id)

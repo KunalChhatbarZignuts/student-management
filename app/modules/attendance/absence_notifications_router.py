@@ -24,7 +24,7 @@ def get_absence_logs(
     target_date: Optional[dt.date] = Query(None, alias="date"),
     student_id: Optional[uuid.UUID] = Query(None),
     status_filter: Optional[str] = Query(None, alias="status"),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles(["ADMIN", "SUPER_ADMIN", "TEACHER"])),
 ):

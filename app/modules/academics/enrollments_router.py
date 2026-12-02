@@ -2,6 +2,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.constants import MAX_PAGE_SIZE
 from app.dependencies import get_client_ip, get_current_user, get_db, require_roles
 from app.modules.users.models import User, UserRole
 from app.modules.academics.enrollment_schemas import (
@@ -38,11 +39,13 @@ def get_enrollment_dashboard(
 @router.get("/unassigned", response_model=list[UnassignedStudentItem])
 def get_unassigned_students(
     academic_year_id: uuid.UUID | None = Query(None, description="Optional academic year filter"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(MAX_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(admin_only),
     db: Session = Depends(get_db),
 ):
     """Admin endpoint: Retrieve admitted students not yet assigned to an active section for the academic year."""
-    return enrollment_service.get_unassigned_students(academic_year_id, db)
+    return enrollment_service.get_unassigned_students(academic_year_id, db, skip=skip, limit=limit)
 
 
 @router.post("/bulk-enroll", response_model=BulkEnrollmentResponse)
@@ -73,11 +76,13 @@ def transfer_student(
 def get_transfer_records(
     academic_year_id: uuid.UUID | None = Query(None, description="Filter transfers by academic year"),
     student_id: uuid.UUID | None = Query(None, description="Filter transfers by student"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(MAX_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(admin_only),
     db: Session = Depends(get_db),
 ):
     """Admin endpoint: Search and retrieve institution-wide student transfer records."""
-    return enrollment_service.list_transfer_records(academic_year_id, student_id, db)
+    return enrollment_service.list_transfer_records(academic_year_id, student_id, db, skip=skip, limit=limit)
 
 
 @router.post("/promotions/preview", response_model=PromotionPreviewResponse)

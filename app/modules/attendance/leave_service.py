@@ -587,6 +587,8 @@ def list_all_leave_applications(
     end_date: dt.date | None,
     query: str | None,
     db: Session,
+    skip: int = 0,
+    limit: int = 50,
 ) -> LeaveListResponse:
     stmt = select(StudentLeaveApplication)
 
@@ -616,19 +618,23 @@ def list_all_leave_applications(
             )
         )
 
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     apps = db.execute(
-        stmt.order_by(StudentLeaveApplication.created_at.desc())
+        stmt.order_by(StudentLeaveApplication.created_at.desc()).offset(skip).limit(limit)
     ).scalars().all()
 
-    all_apps = db.execute(select(StudentLeaveApplication)).scalars().all()
-    pending_count = sum(1 for a in all_apps if a.status == LeaveStatus.PENDING.value)
-    approved_count = sum(1 for a in all_apps if a.status == LeaveStatus.APPROVED.value)
-    rejected_count = sum(1 for a in all_apps if a.status == LeaveStatus.REJECTED.value)
+    status_rows = db.execute(
+        select(StudentLeaveApplication.status, func.count()).group_by(StudentLeaveApplication.status)
+    ).all()
+    counts_by_status = {row[0]: int(row[1]) for row in status_rows}
+    pending_count = counts_by_status.get(LeaveStatus.PENDING.value, 0)
+    approved_count = counts_by_status.get(LeaveStatus.APPROVED.value, 0)
+    rejected_count = counts_by_status.get(LeaveStatus.REJECTED.value, 0)
 
     items = [_build_leave_response(a, db) for a in apps]
     return LeaveListResponse(
         items=items,
-        total=len(items),
+        total=total,
         pending_count=pending_count,
         approved_count=approved_count,
         rejected_count=rejected_count,

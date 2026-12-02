@@ -27,8 +27,22 @@ def get_teacher_by_user_id(db: Session, user_id: uuid.UUID) -> Teacher | None:
     return TeacherRepository.get_by_user_id(db, user_id)
 
 
-def list_teachers(db: Session) -> list[Teacher]:
-    return TeacherRepository.list_all(db)
+def list_teachers(db: Session, *, skip: int = 0, limit: int = 100) -> list[TeacherResponse]:
+    from app.core.cache import cache_service
+
+    key = cache_service.build_key(skip=skip, limit=limit)
+
+    def _load() -> list[TeacherResponse]:
+        teachers = TeacherRepository.list_all(db, skip=skip, limit=limit)
+        return [TeacherResponse.model_validate(t) for t in teachers]
+
+    return cache_service.get_or_set_model_list(
+        "teachers",
+        key,
+        _load,
+        item_type=TeacherResponse,
+        ttl=60,
+    )
 
 
 def create_teacher(
@@ -66,6 +80,9 @@ def create_teacher(
         expires_at=invite_expires_at,
     )
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("teachers", "users")
 
     send_invite_email(user.email, raw_invite_token)
     log_action(
@@ -107,6 +124,9 @@ def deactivate_teacher(
         ts.status = "inactive"
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespaces("teachers", "users", "academics", "timetable")
 
     log_action(
         db,

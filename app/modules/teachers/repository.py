@@ -23,9 +23,16 @@ class TeacherRepository:
         return db.execute(select(Teacher).where(Teacher.user_id == user_id)).scalar_one_or_none()
 
     @staticmethod
-    def list_all(db: Session) -> list[Teacher]:
+    def list_all(db: Session, *, skip: int = 0, limit: int = 100) -> list[Teacher]:
         return list(
-            db.execute(select(Teacher).order_by(Teacher.first_name, Teacher.last_name)).scalars().all()
+            db.execute(
+                select(Teacher)
+                .order_by(Teacher.first_name, Teacher.last_name)
+                .offset(skip)
+                .limit(limit)
+            )
+            .scalars()
+            .all()
         )
 
     @staticmethod

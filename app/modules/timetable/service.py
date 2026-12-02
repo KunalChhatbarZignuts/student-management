@@ -52,37 +52,48 @@ def format_time(t: dt.time) -> str:
 # ==========================================
 
 def list_shifts(db: Session) -> list[ShiftResponse]:
-    shifts = db.execute(select(Shift).order_by(Shift.name)).scalars().all()
-    results = []
-    for s in shifts:
-        periods_resp = [
-            PeriodResponse(
-                id=p.id,
-                shift_id=p.shift_id,
-                number=p.number,
-                name=p.name or (f"Break" if p.is_break else f"Period {p.number}"),
-                start_time=format_time(p.start_time),
-                end_time=format_time(p.end_time),
-                is_break=p.is_break,
-                status=p.status,
+    from app.core.cache import cache_service
+
+    def _load() -> list[ShiftResponse]:
+        shifts = db.execute(select(Shift).order_by(Shift.name)).scalars().all()
+        results = []
+        for s in shifts:
+            periods_resp = [
+                PeriodResponse(
+                    id=p.id,
+                    shift_id=p.shift_id,
+                    number=p.number,
+                    name=p.name or (f"Break" if p.is_break else f"Period {p.number}"),
+                    start_time=format_time(p.start_time),
+                    end_time=format_time(p.end_time),
+                    is_break=p.is_break,
+                    status=p.status,
+                )
+                for p in sorted(s.periods, key=lambda x: x.number)
+            ]
+            results.append(
+                ShiftResponse(
+                    id=s.id,
+                    name=s.name,
+                    start_time=format_time(s.start_time),
+                    end_time=format_time(s.end_time),
+                    working_days=s.working_days or "Monday,Tuesday,Wednesday,Thursday,Friday",
+                    status=s.status,
+                    periods=periods_resp,
+                    grades_count=len(s.grades),
+                    assigned_grade_ids=[g.id for g in s.grades],
+                    assigned_grade_names=[g.name for g in s.grades],
+                )
             )
-            for p in sorted(s.periods, key=lambda x: x.number)
-        ]
-        results.append(
-            ShiftResponse(
-                id=s.id,
-                name=s.name,
-                start_time=format_time(s.start_time),
-                end_time=format_time(s.end_time),
-                working_days=s.working_days or "Monday,Tuesday,Wednesday,Thursday,Friday",
-                status=s.status,
-                periods=periods_resp,
-                grades_count=len(s.grades),
-                assigned_grade_ids=[g.id for g in s.grades],
-                assigned_grade_names=[g.name for g in s.grades],
-            )
-        )
-    return results
+        return results
+
+    return cache_service.get_or_set_model_list(
+        "timetable",
+        "shifts",
+        _load,
+        item_type=ShiftResponse,
+        ttl=120,
+    )
 
 
 def get_shift_detail(shift_id: uuid.UUID, db: Session) -> ShiftResponse:
@@ -136,6 +147,9 @@ def create_shift(payload: ShiftCreate, db: Session) -> ShiftResponse:
     )
     db.add(shift)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
     db.refresh(shift)
 
     if payload.assigned_grade_ids:
@@ -143,6 +157,9 @@ def create_shift(payload: ShiftCreate, db: Session) -> ShiftResponse:
         for g in grades:
             g.shift_id = shift.id
         db.commit()
+        from app.core.cache import cache_service
+
+        cache_service.invalidate_namespace("timetable")
         db.refresh(shift)
 
     return get_shift_detail(shift.id, db)
@@ -186,6 +203,9 @@ def update_shift(shift_id: uuid.UUID, payload: ShiftUpdate, db: Session) -> Shif
                 g.shift_id = s.id
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
     db.refresh(s)
     return get_shift_detail(s.id, db)
 
@@ -202,6 +222,9 @@ def assign_shift_to_grade(grade_id: uuid.UUID, shift_id: uuid.UUID | None, db: S
     else:
         grade.shift_id = None
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
     db.refresh(grade)
     return {
         "grade_id": str(grade.id),
@@ -226,6 +249,9 @@ def assign_grades_to_shift(shift_id: uuid.UUID, grade_ids: list[uuid.UUID], db: 
             g.shift_id = shift.id
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
     db.refresh(shift)
     return get_shift_detail(shift.id, db)
 
@@ -270,6 +296,9 @@ def add_period_to_shift(shift_id: uuid.UUID, payload: PeriodCreate, db: Session)
     )
     db.add(period)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
     db.refresh(period)
 
     return PeriodResponse(
@@ -323,6 +352,9 @@ def update_period(shift_id: uuid.UUID, period_id: uuid.UUID, payload: PeriodUpda
         p.status = payload.status
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
     db.refresh(p)
     return PeriodResponse(
         id=p.id,
@@ -584,6 +616,9 @@ def save_draft_timetable(
         db.add(entry)
 
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
     db.refresh(tt)
     return _build_timetable_detail_response(tt)
 
@@ -629,6 +664,9 @@ def publish_timetable(timetable_id: uuid.UUID, actor_id: uuid.UUID, db: Session)
     tt.status = "published"
     tt.published_at = dt.datetime.now(dt.timezone.utc)
     db.commit()
+    from app.core.cache import cache_service
+
+    cache_service.invalidate_namespace("timetable")
     db.refresh(tt)
     return _build_timetable_detail_response(tt)
 
