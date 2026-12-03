@@ -1,14 +1,29 @@
 import datetime as dt
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response, status
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
 
 from app.config import settings
 from app.core.cache import cache_service
 from app.core.exceptions import register_exception_handlers
-from app.core.middleware import register_middlewares
+from app.core.logging import configure_logging
+from app.core.middleware import metrics_registry, register_middlewares
 from app.core.rate_limit import limiter
 from app.database.session import SessionLocal
+from app.modules.online_classroom.ws_manager import ws_manager
+
+configure_logging()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await ws_manager.start_pubsub()
+    try:
+        yield
+    finally:
+        await ws_manager.stop_pubsub()
 from app.modules import (
     academics,
     ai,
@@ -30,6 +45,7 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Student Management System API",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 register_middlewares(app)
@@ -74,6 +90,13 @@ def health_check() -> dict:
         "service": settings.PROJECT_NAME,
         "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
+
+
+@app.get("/metrics", tags=["Observability"], response_class=PlainTextResponse)
+@limiter.exempt
+def prometheus_metrics() -> str:
+    """Expose Prometheus-compatible request and error metrics."""
+    return metrics_registry.render_prometheus()
 
 
 @app.get("/health/ready", tags=["Health"])

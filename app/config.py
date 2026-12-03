@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_DEFAULT: str = "300/minute"
 
+    # Observability
+    LOG_FORMAT: str = "text"  # "text" or "json"
+    METRICS_ENABLED: bool = True
+
     # JWT
     JWT_SECRET: str = "change-me-in-production"
     ALGORITHM: str = "HS256"

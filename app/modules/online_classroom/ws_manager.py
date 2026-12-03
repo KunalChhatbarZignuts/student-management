@@ -1,10 +1,17 @@
+import asyncio
+import json
 import logging
 import uuid
 from typing import Any
 
 from fastapi import WebSocket
 
+from app.config import settings
+from app.core.cache import is_redis_reachable
+
 logger = logging.getLogger(__name__)
+
+_WS_PUBSUB_CHANNEL = "ws:classroom_events"
 
 
 class ClassroomWSManager:
@@ -34,6 +41,78 @@ class ClassroomWSManager:
         self.hand_raise_queue: dict[uuid.UUID, list[dict[str, Any]]] = {}
         # Global dashboard feed subscribers: client_id -> WebSocket
         self.global_subscribers: dict[str, WebSocket] = {}
+        # Multi-worker Redis Pub/Sub state
+        self._worker_id: str = uuid.uuid4().hex[:12]
+        self._pubsub_task: asyncio.Task | None = None
+        self._redis_pub = None
+
+    async def start_pubsub(self) -> None:
+        """Start Redis Pub/Sub listener for multi-worker WebSocket fan-out if Redis is reachable."""
+        if not settings.REDIS_ENABLED or not is_redis_reachable(settings.REDIS_URL):
+            return
+        try:
+            import redis.asyncio as aioredis
+
+            self._redis_pub = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+            self._pubsub_task = asyncio.create_task(self._listen_pubsub())
+            logger.info("WebSocket Redis Pub/Sub listener started (worker=%s).", self._worker_id)
+        except Exception as exc:
+            logger.warning("Failed to start WebSocket Redis Pub/Sub listener: %s", exc)
+            self._redis_pub = None
+
+    async def stop_pubsub(self) -> None:
+        """Stop Redis Pub/Sub listener and close publisher client cleanly."""
+        if self._pubsub_task is not None:
+            self._pubsub_task.cancel()
+            try:
+                await self._pubsub_task
+            except asyncio.CancelledError:
+                pass
+            self._pubsub_task = None
+        if self._redis_pub is not None:
+            await self._redis_pub.aclose()
+            self._redis_pub = None
+
+    async def _listen_pubsub(self) -> None:
+        import redis.asyncio as aioredis
+
+        sub_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+        pubsub = sub_client.pubsub()
+        await pubsub.subscribe(_WS_PUBSUB_CHANNEL)
+        try:
+            async for raw_msg in pubsub.listen():
+                if raw_msg.get("type") != "message":
+                    continue
+                try:
+                    event = json.loads(raw_msg["data"])
+                except Exception:
+                    continue
+                if event.get("origin") == self._worker_id:
+                    continue
+                kind = event.get("kind")
+                if kind == "global":
+                    await self._deliver_local_global(event["message"])
+                elif kind == "room":
+                    await self._deliver_local_room(
+                        uuid.UUID(event["class_id"]),
+                        event["message"],
+                        exclude_client_id=event.get("exclude_client_id"),
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("WebSocket Pub/Sub listener stopped: %s", exc)
+        finally:
+            await pubsub.unsubscribe(_WS_PUBSUB_CHANNEL)
+            await sub_client.aclose()
+
+    async def _publish_pubsub(self, payload: dict[str, Any]) -> None:
+        if self._redis_pub is None:
+            return
+        try:
+            await self._redis_pub.publish(_WS_PUBSUB_CHANNEL, json.dumps(payload, default=str))
+        except Exception as exc:
+            logger.warning("WebSocket Pub/Sub publish failed: %s", exc)
 
     async def connect_global(self, client_id: str, websocket: WebSocket) -> None:
         """Register a global dashboard feed subscriber."""
@@ -47,14 +126,17 @@ class ClassroomWSManager:
         logger.info(f"Global classroom feed subscriber {client_id} disconnected. Remaining: {len(self.global_subscribers)}")
 
     async def broadcast_global(self, event_type: str, payload: dict[str, Any] | None = None) -> None:
-        """Broadcast a classroom lifecycle event to all dashboard subscribers across Admin, Teacher, and Student portals."""
-        if not self.global_subscribers:
-            return
-
+        """Broadcast a classroom lifecycle event to all dashboard subscribers across all workers."""
         message = {
             "type": event_type,
             "payload": payload or {},
         }
+        await self._deliver_local_global(message)
+        await self._publish_pubsub({"origin": self._worker_id, "kind": "global", "message": message})
+
+    async def _deliver_local_global(self, message: dict[str, Any]) -> None:
+        if not self.global_subscribers:
+            return
         dead_clients: list[str] = []
         for client_id, ws in list(self.global_subscribers.items()):
             try:
@@ -340,6 +422,21 @@ class ClassroomWSManager:
         return False
 
     async def broadcast(
+        self,
+        class_id: uuid.UUID,
+        message: dict[str, Any],
+        exclude_client_id: str | None = None,
+    ) -> None:
+        await self._deliver_local_room(class_id, message, exclude_client_id=exclude_client_id)
+        await self._publish_pubsub({
+            "origin": self._worker_id,
+            "kind": "room",
+            "class_id": str(class_id),
+            "message": message,
+            "exclude_client_id": exclude_client_id,
+        })
+
+    async def _deliver_local_room(
         self,
         class_id: uuid.UUID,
         message: dict[str, Any],

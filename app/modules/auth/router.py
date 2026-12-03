@@ -4,6 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Respon
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.core.jobs import enqueue_job
 from app.core.rate_limit import limiter
 from app.dependencies import get_client_ip, get_current_restricted_user, get_current_user, get_db
 from app.integrations.email import send_password_reset_email
@@ -203,7 +204,13 @@ def forgot_password(
         db,
         email=payload.email,
         ip=get_client_ip(request),
-        schedule_email=lambda to_email, tok: background_tasks.add_task(send_password_reset_email, to_email, tok),
+        schedule_email=lambda to_email, tok: enqueue_job(
+            "send_password_reset_email_job",
+            to_email,
+            tok,
+            background_tasks=background_tasks,
+            fallback_fn=send_password_reset_email,
+        ),
     )
     return MessageResponse(message="If your email is registered, you will receive a password reset link shortly.")
 
