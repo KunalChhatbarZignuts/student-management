@@ -312,3 +312,9 @@ PYTHONPATH=. ./venv/bin/python app/cli/provision_super_admin.py
 - [x] **Pagination Caps & Pool Guardrails:** `le=100` enforced across list endpoints, QueuePool + Postgres `statement_timeout` bounds, and `503` pool-busy handling.
 - [x] **Redis Read-Through Cache & Global Rate Limiting:** $O(1)$ epoch namespace invalidation with offline circuit-breaker fallback + global `slowapi` rate limiting (`429` + `Retry-After`).
 - [x] **Comprehensive Audit Trail:** Immutable JSONB operational logging in PostgreSQL (`audit_logs`, `attendance_audit_history`).
+
+
+# Run in foreground (Ctrl+C to stop)
+`~/.local/redis/bin/redis-server --port 6379`
+
+ `./venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload`

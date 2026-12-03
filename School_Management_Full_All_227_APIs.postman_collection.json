@@ -1,8 +1,8 @@
 {
   "info": {
-    "_postman_id": "e61f84dd-d991-4ebd-b2a5-6b0c9061344f",
+    "_postman_id": "da84f269-d522-4617-a90d-84f14eb8d26d",
     "name": "School & Student Management System - Complete API (All 227 Endpoints)",
-    "description": "Exhaustive collection generated directly from FastAPI OpenAPI schema containing all 227 routes and endpoints across all modules.",
+    "description": "Exhaustive collection generated directly from FastAPI OpenAPI schema containing all 318 routes and endpoints across all modules.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -16,6 +16,2072 @@
     ]
   },
   "item": [
+    {
+      "name": "AI Personal Learning Assistant",
+      "description": "All API operations under tag: AI Personal Learning Assistant",
+      "item": [
+        {
+          "name": "Get Learning Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/overview",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "overview"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get Student Subjects",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/subjects",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "subjects"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get Learning Path",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/learning-path",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "learning-path"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Recalculate Learning Path",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/learning-path/recalculate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "learning-path",
+                "recalculate"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Update Recommendation Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/learning-path/recommendations/:recommendation_id/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "learning-path",
+                "recommendations",
+                ":recommendation_id",
+                "status"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "recommendation_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: recommendation_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get Daily Study Plan",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-plan",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-plan"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Update Study Plan Item",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-plan/items/:item_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-plan",
+                "items",
+                ":item_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "item_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: item_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_completed\": {},\n  \"additional_seconds_spent\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Add Study Plan Item",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-plan/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-plan",
+                "items"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_name\": \"string\",\n  \"topic_title\": \"string\",\n  \"duration_minutes\": 25,\n  \"activity_type\": \"WEAK_TOPIC_REVISION\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Routine",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-routine?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-routine"
+              ],
+              "query": [
+                {
+                  "key": "plan_date",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Add Routine Activity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-routine/activities",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-routine",
+                "activities"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_name\": \"string\",\n  \"topic_title\": \"string\",\n  \"title\": {},\n  \"description\": {},\n  \"activity_type\": \"CONCEPT_LEARNING\",\n  \"duration_minutes\": 20,\n  \"priority\": \"MEDIUM\",\n  \"start_time\": {},\n  \"end_time\": {},\n  \"notes\": {},\n  \"recommended_resource_url\": {},\n  \"target_date\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Edit Routine Activity",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-routine/activities/:activity_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-routine",
+                "activities",
+                ":activity_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "activity_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: activity_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_name\": {},\n  \"topic_title\": {},\n  \"title\": {},\n  \"description\": {},\n  \"activity_type\": {},\n  \"duration_minutes\": {},\n  \"priority\": {},\n  \"status\": {},\n  \"is_completed\": {},\n  \"start_time\": {},\n  \"end_time\": {},\n  \"notes\": {},\n  \"recommended_resource_url\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Remove Routine Activity",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-routine/activities/:activity_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-routine",
+                "activities",
+                ":activity_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "activity_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: activity_id"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Change Activity Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-routine/activities/:activity_id/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-routine",
+                "activities",
+                ":activity_id",
+                "status"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "activity_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: activity_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"string\",\n  \"additional_seconds_spent\": 0\n}"
+            }
+          }
+        },
+        {
+          "name": "Reorder Activities",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-routine/activities-reorder",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-routine",
+                "activities-reorder"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Duplicate Routine Endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-routine/duplicate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-routine",
+                "duplicate"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_date\": \"2026-11-17\",\n  \"target_date\": \"2026-11-17\",\n  \"include_completed\": false,\n  \"activity_ids\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Active Session Endpoint",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/study-sessions/active",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "study-sessions",
+                "active"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Start Session Endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/study-sessions/start",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "study-sessions",
+                "start"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Pause Session Endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/study-sessions/:session_id/pause",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "study-sessions",
+                ":session_id",
+                "pause"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "session_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: session_id"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Resume Session Endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/study-sessions/:session_id/resume",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "study-sessions",
+                ":session_id",
+                "resume"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "session_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: session_id"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Finish Session Endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/study-sessions/:session_id/finish",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "study-sessions",
+                ":session_id",
+                "finish"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "session_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: session_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Cancel Session Endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/study-sessions/:session_id/cancel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "study-sessions",
+                ":session_id",
+                "cancel"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "session_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: session_id"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Generate Practice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/practice/generate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "practice",
+                "generate"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"chapter_id\": {},\n  \"subject_id\": {},\n  \"subject_name\": {},\n  \"chapter_title\": {},\n  \"difficulty\": \"MEDIUM\",\n  \"num_questions\": 5,\n  \"question_count\": 5\n}"
+            }
+          }
+        },
+        {
+          "name": "Submit Practice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/practice/:session_id/submit",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "practice",
+                ":session_id",
+                "submit"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "session_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: session_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": [\n    {\n      \"question_id\": {},\n      \"selected_option_index\": {}\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Practice History",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/history",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "history"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Chat With Learning Assistant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/chat",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "chat"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/settings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "settings"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Update Settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/settings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "settings"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weekday_daily_minutes\": {},\n  \"weekend_daily_minutes\": {},\n  \"preferred_study_time\": {},\n  \"break_interval_minutes\": {},\n  \"notifications_enabled\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Weekly Plan",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/weekly-plan",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "weekly-plan"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Reschedule Item",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/daily-plan/items/:item_id/reschedule",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "daily-plan",
+                "items",
+                ":item_id",
+                "reschedule"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "item_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: item_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_date\": {},\n  \"target_order_index\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Topic Mastery",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/mastery?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "mastery"
+              ],
+              "query": [
+                {
+                  "key": "subject_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get Student Mistakes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/mistakes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "mistakes"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Resolve Mistake",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/mistakes/:mistake_id/resolve",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "mistakes",
+                ":mistake_id",
+                "resolve"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "mistake_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: mistake_id"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Tutor Explain",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/students/me/learning-assistant/tutor/explain",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "students",
+                "me",
+                "learning-assistant",
+                "tutor",
+                "explain"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_name\": \"string\",\n  \"topic_title\": \"string\",\n  \"chapter_title\": {},\n  \"specific_question\": {},\n  \"learning_objective\": {}\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Student Assistant",
+      "description": "All API operations under tag: AI Student Assistant",
+      "item": [
+        {
+          "name": "Submit a query to the AI Student Assistant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/chat",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "chat"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Processes student query using intelligent intent detection and verified school tools.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"string\",\n  \"conversation_id\": {},\n  \"stream\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "List authenticated student's conversation sessions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "conversations"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Create a new conversation session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "conversations"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Retrieve full message thread for a conversation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/conversations/:conversation_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "conversations",
+                ":conversation_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "conversation_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: conversation_id"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Rename a conversation session",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/conversations/:conversation_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "conversations",
+                ":conversation_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "conversation_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: conversation_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"string\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete a conversation session and all its messages",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/conversations/:conversation_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "conversations",
+                ":conversation_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "conversation_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: conversation_id"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get contextual question suggestion cards",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/suggestions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "suggestions"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Returns functional starter prompt cards for students."
+          }
+        },
+        {
+          "name": "Unified query dispatcher for student academic, proactive, and study insights",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/insights?type=",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "insights"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "",
+                  "description": "Insight type: briefing, daily-challenge, career-discovery, exam-prep, concept-map, class-notes, suggestions",
+                  "disabled": false
+                },
+                {
+                  "key": "subject",
+                  "value": "",
+                  "description": "Optional subject filter",
+                  "disabled": true
+                },
+                {
+                  "key": "topic",
+                  "value": "",
+                  "description": "Optional topic for concept map",
+                  "disabled": true
+                },
+                {
+                  "key": "interests",
+                  "value": "",
+                  "description": "Optional interests for career discovery",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Consolidated high-performance gateway delivering read-only student academic and proactive intelligence."
+          }
+        },
+        {
+          "name": "Unified execution dispatcher for academic quizzes, flashcards, homework hints, language, and debate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/action",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "action"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Consolidated action gateway executing interactive learning tasks in a single endpoint.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"string\",\n  \"payload\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Upload image of a textbook question, diagram, or handwritten problem",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/upload-image",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "upload-image"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Analyzes an uploaded problem photo using Gemini 1.5 Flash Vision OCR with pedagogical solutions."
+          }
+        },
+        {
+          "name": "Upload study notes or PDF document for summarization and key definition extraction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/upload-document",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "upload-document"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Extracts text from uploaded study document in-memory, generating summaries and citations."
+          }
+        },
+        {
+          "name": "Generate curriculum-aligned practice questions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/quiz/generate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "quiz",
+                "generate"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Generates 1 to 10 questions for a given subject and chapter with Socratic hints.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_name\": \"string\",\n  \"chapter_title\": {},\n  \"difficulty\": \"MEDIUM\",\n  \"question_count\": 3\n}"
+            }
+          }
+        },
+        {
+          "name": "Submit answers for evaluation and pedagogical feedback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/quiz/evaluate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "quiz",
+                "evaluate"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Evaluates student quiz choices, returning scores and conceptual error explanations.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quiz_id\": \"string\",\n  \"answers\": [\n    {\n      \"question_id\": {},\n      \"selected_option_index\": {},\n      \"text_answer\": {}\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Generate revision flashcards for a chapter or subject",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/flashcards/generate?subject_name=",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "flashcards",
+                "generate"
+              ],
+              "query": [
+                {
+                  "key": "subject_name",
+                  "value": "",
+                  "description": "Subject name",
+                  "disabled": false
+                },
+                {
+                  "key": "chapter_title",
+                  "value": "",
+                  "description": "Optional chapter or topic title",
+                  "disabled": true
+                },
+                {
+                  "key": "card_count",
+                  "value": "4",
+                  "description": "Number of flashcards",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Generates flashcards with front (term/concept), back (definition/formula), and hint."
+          }
+        },
+        {
+          "name": "Generate countdown revision checklist for upcoming examination",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/exam-prep?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "exam-prep"
+              ],
+              "query": [
+                {
+                  "key": "subject_name",
+                  "value": "",
+                  "description": "Optional target subject",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Generates structured daily revision checklist based on verified scheduled examinations."
+          }
+        },
+        {
+          "name": "Get Socratic step-by-step guidance on a homework problem without cheating",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/homework-hint?problem_text=",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "homework-hint"
+              ],
+              "query": [
+                {
+                  "key": "problem_text",
+                  "value": "",
+                  "description": "Homework question text",
+                  "disabled": false
+                }
+              ],
+              "variable": null
+            },
+            "description": "Returns 3-step pedagogical breakdown: Key Concept -> Formula -> Guiding Question."
+          }
+        },
+        {
+          "name": "Evaluate English sentence grammar, CEFR rating, and vocabulary upgrades",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/language/evaluate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "language",
+                "evaluate"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Analyzes student English expression and provides pedagogical corrections.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"student_text\": \"string\",\n  \"target_grade_level\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Progress structured 3-round constructive debate session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/debate/round",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "debate",
+                "round"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Evaluates student's argument, presents counter-points, and tracks 3-round debate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"string\",\n  \"stance\": \"string\",\n  \"current_round\": 1,\n  \"student_argument\": \"string\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Generate 2D interactive concept map for a subject topic",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/concept-map?topic=",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "concept-map"
+              ],
+              "query": [
+                {
+                  "key": "topic",
+                  "value": "",
+                  "description": "Topic name to map",
+                  "disabled": false
+                },
+                {
+                  "key": "subject_name",
+                  "value": "",
+                  "description": "Optional subject",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Generates visual concept nodes, relationships, and takeaways."
+          }
+        },
+        {
+          "name": "Get structured revision notes for today's classes and topics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/class-notes?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "class-notes"
+              ],
+              "query": [
+                {
+                  "key": "subject_name",
+                  "value": "",
+                  "description": "Optional subject filter",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Produces structured lecture takeaways grounded in timetable and curriculum."
+          }
+        },
+        {
+          "name": "Get proactive daily morning briefing digest for student",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/briefing",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "briefing"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Combines timetable, exams, fees, and calendar notice into daily briefing."
+          }
+        },
+        {
+          "name": "Get today's 1-minute curriculum brain teaser question",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/daily-challenge",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "daily-challenge"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Returns rotating daily challenge question with hint and explanation."
+          }
+        },
+        {
+          "name": "Get tailored career pathways matching academic strengths and interests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/career-discovery?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "career-discovery"
+              ],
+              "query": [
+                {
+                  "key": "interests",
+                  "value": "",
+                  "description": "Optional stated interests (e.g., technology, medicine)",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Recommends university majors, skills, and industry career pathways."
+          }
+        },
+        {
+          "name": "Transcribe student voice audio recording to English text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/assistant/transcribe-audio",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "assistant",
+                "transcribe-audio"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Converts student voice audio recording to transcribed text with fallback support."
+          }
+        }
+      ]
+    },
     {
       "name": "Academic Enrollments",
       "description": "All API operations under tag: Academic Enrollments",
@@ -70,6 +2136,18 @@
                   "key": "academic_year_id",
                   "value": "",
                   "description": "Optional academic year filter",
+                  "disabled": true
+                },
+                {
+                  "key": "skip",
+                  "value": "0",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "description": "",
                   "disabled": true
                 }
               ],
@@ -167,6 +2245,18 @@
                   "key": "student_id",
                   "value": "",
                   "description": "Filter transfers by student",
+                  "disabled": true
+                },
+                {
+                  "key": "skip",
+                  "value": "0",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "description": "",
                   "disabled": true
                 }
               ],
@@ -1974,7 +4064,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Admin creates a student with mandatory Academic Year, Grade, and Section assignment in an atomic transaction.",
+            "description": "Admin creates a student with mandatory Academic Year, Grade, and Section assignment.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"string\",\n  \"first_name\": \"string\",\n  \"last_name\": \"string\",\n  \"dob\": \"2026-11-17\",\n  \"department\": \"General\",\n  \"admission_date\": \"2026-11-17\",\n  \"guardian_name\": {},\n  \"guardian_phone\": {},\n  \"guardian_email\": {},\n  \"blood_group\": {},\n  \"allergies\": {},\n  \"medical_conditions\": {},\n  \"emergency_contact_name\": {},\n  \"emergency_contact_phone\": {},\n  \"authorized_pickup_info\": {},\n  \"academic_year_id\": \"439233b6-1453-4a01-be2a-bb1cc54c6bea\",\n  \"grade_id\": \"439233b6-1453-4a01-be2a-bb1cc54c6bea\",\n  \"section_id\": \"439233b6-1453-4a01-be2a-bb1cc54c6bea\",\n  \"class_name\": {},\n  \"section\": {},\n  \"password\": {}\n}"
@@ -2905,7 +4995,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/admin/teachers",
+              "raw": "{{base_url}}/api/v1/admin/teachers?",
               "host": [
                 "{{base_url}}"
               ],
@@ -2915,10 +5005,23 @@
                 "admin",
                 "teachers"
               ],
-              "query": null,
+              "query": [
+                {
+                  "key": "skip",
+                  "value": "0",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
               "variable": null
             },
-            "description": "List all teachers."
+            "description": "List teachers with bounded pagination."
           }
         },
         {
@@ -3022,7 +5125,7 @@
                 }
               ]
             },
-            "description": "Admin centralized 360-degree view of all teacher profile, workload, timetable, and attendance activity."
+            "description": "Admin 360-degree view of teacher personal, class, subject, timetable, and attendance records."
           }
         }
       ]
@@ -3031,6 +5134,113 @@
       "name": "Admin - User Management",
       "description": "All API operations under tag: Admin - User Management",
       "item": [
+        {
+          "name": "Get System Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/users/system-overview",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "system-overview"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Super-Admin only: System-wide user statistics and platform status."
+          }
+        },
+        {
+          "name": "Create Admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/users/create-admin",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "create-admin"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Super-Admin only: Provision a new school Administrator and send an invitation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"string\",\n  \"first_name\": {},\n  \"last_name\": {},\n  \"permissions\": [\n    \"string\"\n  ],\n  \"password\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Update Admin Permissions",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/users/:user_id/permissions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":user_id",
+                "permissions"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "user_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: user_id"
+                }
+              ]
+            },
+            "description": "Super-Admin only: Update an Administrator's allowed module access permissions.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissions\": [\n    \"string\"\n  ]\n}"
+            }
+          }
+        },
         {
           "name": "List Users",
           "request": {
@@ -4448,11 +6658,23 @@
                   "value": "",
                   "description": "",
                   "disabled": true
+                },
+                {
+                  "key": "skip",
+                  "value": "0",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "description": "",
+                  "disabled": true
                 }
               ],
               "variable": null
             },
-            "description": "List all examinations with optional academic year, term, and status filters."
+            "description": "List examinations with optional filters and bounded pagination."
           }
         },
         {
@@ -6670,6 +8892,889 @@
               "query": null,
               "variable": null
             },
+            "description": "Liveness probe: verifies the application process is running."
+          }
+        },
+        {
+          "name": "Readiness Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/ready",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ready"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Readiness probe: verifies database and cache status before routing traffic."
+          }
+        },
+        {
+          "name": "Readiness Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health/ready",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health",
+                "ready"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Readiness probe: verifies database and cache status before routing traffic."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Observability",
+      "description": "All API operations under tag: Observability",
+      "item": [
+        {
+          "name": "Prometheus Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/metrics",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "metrics"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Expose Prometheus-compatible request and error metrics."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Online Classroom",
+      "description": "All API operations under tag: Online Classroom",
+      "item": [
+        {
+          "name": "Schedule or create an online class",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Teacher creates an independent online class with optional student participant selection.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"string\",\n  \"description\": {},\n  \"scheduled_date\": \"2026-11-17\",\n  \"start_time\": \"string\",\n  \"expected_duration_minutes\": 60,\n  \"grade_id\": {},\n  \"section_id\": {},\n  \"student_ids\": [\n    \"439233b6-1453-4a01-be2a-bb1cc54c6bea\"\n  ],\n  \"is_recording_enabled\": false,\n  \"allow_student_mic\": true,\n  \"allow_student_cam\": true,\n  \"allow_student_chat\": true,\n  \"allow_student_whiteboard\": false,\n  \"settings\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "List teacher's online classes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Retrieve scheduled, live, and completed classes for the logged-in teacher."
+          }
+        },
+        {
+          "name": "Search students for online class invitation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes/students?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes",
+                "students"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "grade_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "section_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Allow teachers and administrators to search and select enrolled students when scheduling an online class."
+          }
+        },
+        {
+          "name": "Get teacher's online classroom statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes",
+                "stats"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Get metrics for teacher dashboard: upcoming, live, completed, participants."
+          }
+        },
+        {
+          "name": "Get teacher's online class details and participant roster",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes/:class_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes",
+                ":class_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Get specific online class configuration and assigned student roster."
+          }
+        },
+        {
+          "name": "Update scheduled online class",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes/:class_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes",
+                ":class_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Update title, schedule, or participant list before class starts.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": {},\n  \"description\": {},\n  \"scheduled_date\": {},\n  \"start_time\": {},\n  \"expected_duration_minutes\": {},\n  \"grade_id\": {},\n  \"section_id\": {},\n  \"student_ids\": {},\n  \"is_recording_enabled\": {},\n  \"allow_student_mic\": {},\n  \"allow_student_cam\": {},\n  \"allow_student_chat\": {},\n  \"allow_student_whiteboard\": {},\n  \"settings\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Cancel scheduled online class",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes/:class_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes",
+                ":class_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Cancel a scheduled online class."
+          }
+        },
+        {
+          "name": "Start live online class session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes/:class_id/start",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes",
+                ":class_id",
+                "start"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Transition online class to LIVE and create active meeting session."
+          }
+        },
+        {
+          "name": "End live online class session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes/:class_id/end",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes",
+                ":class_id",
+                "end"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Conclude meeting session and mark class status as COMPLETED."
+          }
+        },
+        {
+          "name": "Generate teacher room connection token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/teacher/online-classes/:class_id/token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teacher",
+                "online-classes",
+                ":class_id",
+                "token"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Generate cryptographically signed LiveKit token with host and admin privileges."
+          }
+        },
+        {
+          "name": "List student's assigned online classes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/online-classes?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "online-classes"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "List online classes the student is authorized to attend."
+          }
+        },
+        {
+          "name": "Pre-join check for student before entering classroom",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/online-classes/:class_id/pre-join",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "online-classes",
+                ":class_id",
+                "pre-join"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Validates authorization, timing window, and returns hardware permission policies."
+          }
+        },
+        {
+          "name": "Get online class details for student",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/online-classes/:class_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "online-classes",
+                ":class_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "View details, materials, and recordings of an assigned class."
+          }
+        },
+        {
+          "name": "Generate student room connection token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/student/online-classes/:class_id/token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "online-classes",
+                ":class_id",
+                "token"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Validate pre-join eligibility and generate student LiveKit token."
+          }
+        },
+        {
+          "name": "Administrator view of all online classes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/online-classes?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "online-classes"
+              ],
+              "query": [
+                {
+                  "key": "teacher_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "date_from",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "date_to",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Administrative oversight of scheduled, ongoing, and past classes across the school."
+          }
+        },
+        {
+          "name": "Administrator schedules an online class for an instructor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/online-classes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "online-classes"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"string\",\n  \"description\": {},\n  \"scheduled_date\": \"2026-11-17\",\n  \"start_time\": \"string\",\n  \"expected_duration_minutes\": 60,\n  \"grade_id\": {},\n  \"section_id\": {},\n  \"student_ids\": [\n    \"439233b6-1453-4a01-be2a-bb1cc54c6bea\"\n  ],\n  \"is_recording_enabled\": false,\n  \"allow_student_mic\": true,\n  \"allow_student_cam\": true,\n  \"allow_student_chat\": true,\n  \"allow_student_whiteboard\": false,\n  \"settings\": {},\n  \"teacher_id\": \"439233b6-1453-4a01-be2a-bb1cc54c6bea\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get school-wide online classroom metrics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/online-classes/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "online-classes",
+                "stats"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Get system-wide metrics: total scheduled, ongoing live, completed, recording count."
+          }
+        },
+        {
+          "name": "Administrator view of online class details and session logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/online-classes/:class_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "online-classes",
+                ":class_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Administrator audit of class configuration, roster, and session data."
+          }
+        },
+        {
+          "name": "Generate administrator observer token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/online-classes/:class_id/observer-token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "online-classes",
+                ":class_id",
+                "observer-token"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "Generate authorized observer token with explicit in-room broadcast announcement."
+          }
+        },
+        {
+          "name": "Administrator updates student permissions for an online class",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/online-classes/:class_id/permissions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "online-classes",
+                ":class_id",
+                "permissions"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allow_student_mic\": {},\n  \"allow_student_cam\": {},\n  \"allow_student_chat\": {},\n  \"allow_student_whiteboard\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Administrator force-terminates an active live class",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/online-classes/:class_id/terminate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "online-classes",
+                ":class_id",
+                "terminate"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "class_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: class_id"
+                }
+              ]
+            },
             "description": ""
           }
         }
@@ -6728,7 +9833,7 @@
               ],
               "variable": null
             },
-            "description": "Admin endpoint to list parents with search, status filtering, and child count."
+            "description": ""
           }
         },
         {
@@ -6759,7 +9864,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Admin creates a parent account, creates user with role PARENT in invited status, and sends invitation email.",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"string\",\n  \"first_name\": \"string\",\n  \"last_name\": \"string\",\n  \"phone\": {},\n  \"address\": {},\n  \"profile_image\": {},\n  \"password\": {}\n}"
@@ -6798,7 +9903,7 @@
               ],
               "variable": null
             },
-            "description": "Admin endpoint to retrieve enrolled students who are not yet linked to any active parent profile."
+            "description": ""
           }
         },
         {
@@ -6832,7 +9937,7 @@
                 }
               ]
             },
-            "description": "Admin retrieves full details for a specific parent including active linked children."
+            "description": ""
           }
         },
         {
@@ -6870,7 +9975,7 @@
                 }
               ]
             },
-            "description": "Admin edits parent contact and profile information.",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"first_name\": {},\n  \"last_name\": {},\n  \"phone\": {},\n  \"address\": {},\n  \"profile_image\": {}\n}"
@@ -6908,7 +10013,7 @@
                 }
               ]
             },
-            "description": "Admin deactivates parent account, revokes portal tokens, and unlinks all children."
+            "description": ""
           }
         },
         {
@@ -6947,7 +10052,7 @@
                 }
               ]
             },
-            "description": "Admin updates parent account status (active, suspended, deactivated).",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"string\"\n}"
@@ -6986,7 +10091,7 @@
                 }
               ]
             },
-            "description": "Admin resends an invitation email with a fresh secure activation token."
+            "description": ""
           }
         },
         {
@@ -7021,7 +10126,7 @@
                 }
               ]
             },
-            "description": "Admin resends an invitation email with a fresh secure activation token."
+            "description": ""
           }
         },
         {
@@ -7056,7 +10161,7 @@
                 }
               ]
             },
-            "description": "Admin endpoint to list all children linked to a parent."
+            "description": ""
           }
         },
         {
@@ -7095,7 +10200,7 @@
                 }
               ]
             },
-            "description": "Admin links a student to a parent with relationship type and primary guardian flag.",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"student_id\": \"439233b6-1453-4a01-be2a-bb1cc54c6bea\",\n  \"relationship_type\": \"Guardian\",\n  \"is_primary_guardian\": false\n}"
@@ -7140,7 +10245,7 @@
                 }
               ]
             },
-            "description": "Backward compatible path-param linking endpoint."
+            "description": ""
           }
         },
         {
@@ -7181,7 +10286,7 @@
                 }
               ]
             },
-            "description": "Admin unlinks a student from a parent safely by deactivating the relationship."
+            "description": ""
           }
         },
         {
@@ -7216,7 +10321,7 @@
                 }
               ]
             },
-            "description": "Admin endpoint to list all parents/guardians linked to a student."
+            "description": ""
           }
         },
         {
@@ -7261,7 +10366,7 @@
                 }
               ]
             },
-            "description": "Admin updates relationship details between a parent and child.",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"relationship_type\": {},\n  \"is_primary_guardian\": {},\n  \"verification_status\": {},\n  \"status\": {}\n}"
@@ -7306,7 +10411,7 @@
                 }
               ]
             },
-            "description": "Admin unlinks a student from a parent safely by deactivating the relationship."
+            "description": ""
           }
         },
         {
@@ -7333,7 +10438,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Parent Portal: returns the authenticated parent's profile and active linked children."
+            "description": ""
           }
         },
         {
@@ -7364,7 +10469,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Parent Portal: parent updates their own contact details.",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"first_name\": \"string\",\n  \"last_name\": \"string\",\n  \"phone\": {},\n  \"address\": {},\n  \"profile_image\": {}\n}"
@@ -7395,7 +10500,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Parent Portal: returns the authenticated parent's profile and active linked children."
+            "description": ""
           }
         },
         {
@@ -7423,7 +10528,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Parent Portal: list active children linked to the authenticated parent."
+            "description": ""
           }
         },
         {
@@ -7450,7 +10555,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Parent Portal: list active children linked to the authenticated parent."
+            "description": ""
           }
         },
         {
@@ -7484,7 +10589,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view single child details with ownership check."
+            "description": ""
           }
         },
         {
@@ -7520,7 +10625,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view child's attendance summary and history."
+            "description": ""
           }
         },
         {
@@ -7555,7 +10660,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view child's attendance summary and history."
+            "description": ""
           }
         },
         {
@@ -7591,7 +10696,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view child's examination marks and evaluations."
+            "description": ""
           }
         },
         {
@@ -7626,7 +10731,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view child's examination marks and evaluations."
+            "description": ""
           }
         },
         {
@@ -7661,7 +10766,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view child's examination marks and evaluations."
+            "description": ""
           }
         },
         {
@@ -7697,7 +10802,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view child's tuition fees and invoice records."
+            "description": ""
           }
         },
         {
@@ -7732,7 +10837,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view child's tuition fees and invoice records."
+            "description": ""
           }
         },
         {
@@ -7774,7 +10879,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view child's published timetable, or fallback schedule."
+            "description": ""
           }
         },
         {
@@ -7809,7 +10914,7 @@
                 }
               ]
             },
-            "description": "Parent Portal: view pending homework/assignments for child's class."
+            "description": ""
           }
         },
         {
@@ -7836,7 +10941,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Parent Portal: school notifications and academic announcements."
+            "description": ""
           }
         }
       ]
@@ -7860,6 +10965,694 @@
               "variable": null
             },
             "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "School Diary",
+      "description": "All API operations under tag: School Diary",
+      "item": [
+        {
+          "name": "Get Teacher Context",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "admin"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/teacher-context",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "teacher-context"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Retrieve assigned sections, subjects, and students for composing diary entries."
+          }
+        },
+        {
+          "name": "Create Diary Entry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/entries",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "entries"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Create a new diary entry as Teacher or Admin.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"string\",\n  \"description\": \"string\",\n  \"entry_type\": \"DAILY_UPDATE\",\n  \"category\": {},\n  \"entry_date\": \"2026-11-17\",\n  \"due_date\": {},\n  \"grade_id\": {},\n  \"section_id\": {},\n  \"subject_id\": {},\n  \"visibility\": \"STUDENT_AND_PARENT\",\n  \"requires_acknowledgement\": false,\n  \"is_conversation_allowed\": true,\n  \"status\": \"PUBLISHED\",\n  \"internal_notes\": {},\n  \"attachments\": [\n    {}\n  ],\n  \"student_ids\": [\n    \"439233b6-1453-4a01-be2a-bb1cc54c6bea\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "List Teacher Entries",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/entries?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "entries"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "entry_type",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "section_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "List authored diary entries with recipient analytics and filtering."
+          }
+        },
+        {
+          "name": "Update Diary Entry",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/entries/:entry_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "entries",
+                ":entry_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "entry_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: entry_id"
+                }
+              ]
+            },
+            "description": "Update diary entry details, visibility, status, or recipients.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": {},\n  \"description\": {},\n  \"entry_type\": {},\n  \"category\": {},\n  \"entry_date\": {},\n  \"due_date\": {},\n  \"grade_id\": {},\n  \"section_id\": {},\n  \"subject_id\": {},\n  \"visibility\": {},\n  \"requires_acknowledgement\": {},\n  \"is_conversation_allowed\": {},\n  \"status\": {},\n  \"internal_notes\": {},\n  \"attachments\": {},\n  \"student_ids\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Diary Entry",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/entries/:entry_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "entries",
+                ":entry_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "entry_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: entry_id"
+                }
+              ]
+            },
+            "description": "Delete a diary entry (author teacher or admin only)."
+          }
+        },
+        {
+          "name": "Publish Diary Entry",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/entries/:entry_id/publish",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "entries",
+                ":entry_id",
+                "publish"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "entry_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: entry_id"
+                }
+              ]
+            },
+            "description": "Publish a draft diary entry to students and parents."
+          }
+        },
+        {
+          "name": "Retract Diary Entry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/entries/:entry_id/retract",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "entries",
+                ":entry_id",
+                "retract"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "entry_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: entry_id"
+                }
+              ]
+            },
+            "description": "Retract an erroneous or obsolete published diary entry.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"string\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Entry Recipients",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/entries/:entry_id/recipients",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "entries",
+                ":entry_id",
+                "recipients"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "entry_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: entry_id"
+                }
+              ]
+            },
+            "description": "Inspect recipient students, read markers, and parent acknowledgements."
+          }
+        },
+        {
+          "name": "List Student Entries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/student/entries?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "student",
+                "entries"
+              ],
+              "query": [
+                {
+                  "key": "entry_type",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Student portal diary feed: published homework, feedback, remarks, notices."
+          }
+        },
+        {
+          "name": "Mark Entry Read By Student",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "student"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/student/entries/:entry_id/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "student",
+                "entries",
+                ":entry_id",
+                "read"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "entry_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: entry_id"
+                }
+              ]
+            },
+            "description": "Mark a diary entry as read by the authenticated student."
+          }
+        },
+        {
+          "name": "List Parent Entries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Portal",
+                "value": "parent"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/parent/entries?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "parent",
+                "entries"
+              ],
+              "query": [
+                {
+                  "key": "student_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "entry_type",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Parent portal diary feed: filterable by child, with acknowledgement status."
+          }
+        },
+        {
+          "name": "Acknowledge Entry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Portal",
+                "value": "parent"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/parent/entries/:entry_id/acknowledge",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "parent",
+                "entries",
+                ":entry_id",
+                "acknowledge"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "entry_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: entry_id"
+                }
+              ]
+            },
+            "description": "Parent one-click signature/acknowledgement of a published diary entry.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"student_id\": \"439233b6-1453-4a01-be2a-bb1cc54c6bea\",\n  \"notes\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Or Create Conversation",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/conversations?entry_id=&student_id=",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "conversations"
+              ],
+              "query": [
+                {
+                  "key": "entry_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "student_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "parent_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Access or initialize 1-on-1 parent-teacher conversation thread."
+          }
+        },
+        {
+          "name": "Get Conversation Details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/conversations/:conversation_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "conversations",
+                ":conversation_id"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "conversation_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: conversation_id"
+                }
+              ]
+            },
+            "description": "Fetch conversation thread with messages."
+          }
+        },
+        {
+          "name": "Post Conversation Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/conversations/:conversation_id/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "conversations",
+                ":conversation_id",
+                "messages"
+              ],
+              "query": null,
+              "variable": [
+                {
+                  "key": "conversation_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: conversation_id"
+                }
+              ]
+            },
+            "description": "Post a reply in a diary conversation thread.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"string\",\n  \"attachments\": [\n    {}\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Resolve Conversation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/conversations/:conversation_id/resolve?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "conversations",
+                ":conversation_id",
+                "resolve"
+              ],
+              "query": [
+                {
+                  "key": "close",
+                  "value": "False",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "conversation_id",
+                  "value": "sample_id",
+                  "description": "URL Path parameter: conversation_id"
+                }
+              ]
+            },
+            "description": "Mark a conversation thread as RESOLVED or CLOSED.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolution_notes\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Diary Notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/notifications?",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "unread_only",
+                  "value": "False",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": null
+            },
+            "description": "Retrieve in-app notifications related to diary updates and messages."
+          }
+        },
+        {
+          "name": "Mark All Notifications Read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/diary/notifications/mark-read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diary",
+                "notifications",
+                "mark-read"
+              ],
+              "query": null,
+              "variable": null
+            },
+            "description": "Mark all diary notifications as read for current user."
           }
         }
       ]
@@ -8194,6 +11987,18 @@
                   "value": "",
                   "description": "",
                   "disabled": true
+                },
+                {
+                  "key": "skip",
+                  "value": "0",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
                 }
               ],
               "variable": null
@@ -8500,7 +12305,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns evaluation marks and grades."
+            "description": "Student endpoint: returns evaluation marks and grades computed from examination marks."
           }
         },
         {
@@ -8527,7 +12332,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns evaluation marks and grades."
+            "description": "Student endpoint: returns evaluation marks and grades computed from examination marks."
           }
         },
         {
@@ -8554,7 +12359,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns evaluation marks and grades."
+            "description": "Student endpoint: returns evaluation marks and grades computed from examination marks."
           }
         },
         {
@@ -8582,7 +12387,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns evaluation marks and grades."
+            "description": "Student endpoint: returns evaluation marks and grades computed from examination marks."
           }
         },
         {
@@ -8610,7 +12415,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns evaluation marks and grades."
+            "description": "Student endpoint: returns evaluation marks and grades computed from examination marks."
           }
         },
         {
@@ -8632,7 +12437,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns billing invoices and tuition fee status."
+            "description": "Student endpoint: returns billing invoices and tuition fee status computed dynamically from fee installments."
           }
         },
         {
@@ -8659,7 +12464,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns billing invoices and tuition fee status."
+            "description": "Student endpoint: returns billing invoices and tuition fee status computed dynamically from fee installments."
           }
         },
         {
@@ -8686,7 +12491,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns billing invoices and tuition fee status."
+            "description": "Student endpoint: returns billing invoices and tuition fee status computed dynamically from fee installments."
           }
         },
         {
@@ -8714,7 +12519,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns billing invoices and tuition fee status."
+            "description": "Student endpoint: returns billing invoices and tuition fee status computed dynamically from fee installments."
           }
         },
         {
@@ -8742,7 +12547,7 @@
               "query": null,
               "variable": null
             },
-            "description": "Student endpoint: returns billing invoices and tuition fee status."
+            "description": "Student endpoint: returns billing invoices and tuition fee status computed dynamically from fee installments."
           }
         }
       ]
@@ -9272,7 +13077,7 @@
                 }
               ]
             },
-            "description": "Retrieve enrolled student roster for an authorized section.\n\nEnforces ownership: returns 404 if teacher is not Class Teacher of this section \nor Grade Coordinator of its grade."
+            "description": "Retrieve enrolled student roster for an authorized section."
           }
         }
       ]
