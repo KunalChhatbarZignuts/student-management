@@ -11,7 +11,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import metrics_registry, register_middlewares
 from app.core.rate_limit import limiter
-from app.database.session import SessionLocal
+from app.database.session import SessionLocal, engine
 from app.modules.online_classroom.ws_manager import ws_manager
 
 configure_logging()
@@ -50,6 +50,17 @@ app = FastAPI(
 
 register_middlewares(app)
 register_exception_handlers(app)
+
+if settings.LOGFIRE_ENABLED:
+    import logfire
+
+    logfire.configure(
+        token=settings.LOGFIRE_TOKEN or None,
+        service_name=settings.LOGFIRE_SERVICE_NAME,
+        send_to_logfire="if-token-present",
+    )
+    logfire.instrument_fastapi(app)
+    logfire.instrument_sqlalchemy(engine=engine)
 
 # Include Domain Module Routers
 app.include_router(auth.router, prefix="/api/v1")

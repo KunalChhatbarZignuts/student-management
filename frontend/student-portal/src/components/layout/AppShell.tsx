@@ -86,12 +86,6 @@ const navItems: NavItem[] = [
     roles: [ROLES.STUDENT, ROLES.PARENT],
   },
   {
-    label: 'AI Student Assistant',
-    href: '/assistant',
-    icon: <AutoAwesomeIcon />,
-    roles: [ROLES.STUDENT],
-  },
-  {
     label: 'Examinations & Results',
     href: '/examinations',
     icon: <FactCheckIcon />,
@@ -397,9 +391,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </PageMotionWrapper>
       </Box>
-
-      {/* Global AI Student Assistant Floating Quick-Launcher */}
-      {role === ROLES.STUDENT && <FloatingAssistantWidget />}
     </Box>
   );
 }

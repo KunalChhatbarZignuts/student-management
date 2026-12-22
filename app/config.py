@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Observability
     LOG_FORMAT: str = "text"  # "text" or "json"
     METRICS_ENABLED: bool = True
+    LOGFIRE_ENABLED: bool = False
+    LOGFIRE_TOKEN: str = ""
+    LOGFIRE_SERVICE_NAME: str = "student-management-api"
 
     # JWT
     JWT_SECRET: str = "change-me-in-production"

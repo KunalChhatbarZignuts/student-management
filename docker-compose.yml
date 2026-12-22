@@ -1,0 +1,99 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: sms-redis
+    restart: unless-stopped
+    command: [ "redis-server", "--appendonly", "yes" ]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sms-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-password}@host.docker.internal:5432/${POSTGRES_DB:-student_mgmt}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_ENABLED: "true"
+      LOG_FORMAT: json
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health/ready" ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sms-worker
+    restart: unless-stopped
+    command: [ "arq", "app.worker.WorkerSettings" ]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-password}@host.docker.internal:5432/${POSTGRES_DB:-student_mgmt}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_ENABLED: "true"
+      LOG_FORMAT: json
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  admin-frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.next
+      args:
+        APP_DIR: frontend/admin-frontend
+        API_URL: http://backend:8000
+    container_name: sms-admin-frontend
+    restart: unless-stopped
+    environment:
+      API_URL: http://backend:8000
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  student-portal:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.next
+      args:
+        APP_DIR: frontend/student-portal
+        API_URL: http://backend:8000
+    container_name: sms-student-portal
+    restart: unless-stopped
+    environment:
+      API_URL: http://backend:8000
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      - backend
+
+volumes:
+  redis_data:

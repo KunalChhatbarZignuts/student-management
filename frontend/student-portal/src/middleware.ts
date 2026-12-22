@@ -11,6 +11,11 @@ export function middleware(request: NextRequest) {
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/reset-password');
 
+  // AI Student Assistant is hidden: redirect /assistant to /
+  if (pathname === '/assistant' || pathname.startsWith('/assistant/')) {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+
   // If user has refresh cookie and hits /login, convenience redirect to /
   if (refreshToken && pathname === '/login') {
     return NextResponse.redirect(new URL('/', request.url));
