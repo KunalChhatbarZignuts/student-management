@@ -25,7 +25,7 @@ class RefreshToken(Base):
     replaced_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("refresh_tokens.id"), nullable=True,
     )
-    user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    user_agent: Mapped[str | None] =  mapped_column(String(512), nullable=True)
     ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
