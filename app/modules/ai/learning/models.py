@@ -1,11 +1,10 @@
 import enum
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
-    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -21,19 +20,11 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
-from app.modules.ai.learning.dtos import (
-    LearningRecommendationDTO as AILearningRecommendation,
-    DailyStudyPlanDTO as AIDailyStudyPlan,
-    StudyPlanItemDTO as AIStudyPlanItem,
-    StudentStudySettingsDTO as AIStudentStudySettings,
-)
-from app.modules.ai.learning.schemas import StudySessionResponse as AIStudySession
 
 if TYPE_CHECKING:
-    from app.modules.academics.structure_models import AcademicYear, Grade
+    from app.modules.academics.structure_models import Grade
     from app.modules.academics.classroom_models import Subject
     from app.modules.students.models import Student
-    from app.modules.examinations.models import Examination
 
 JsonType = JSON().with_variant(JSONB, "postgresql")
 

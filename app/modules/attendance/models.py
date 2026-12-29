@@ -112,9 +112,7 @@ class AttendanceRecord(TimestampMixin, Base):
     student: Mapped["Student"] = relationship("Student")
     enrollment: Mapped["StudentEnrollment | None"] = relationship("StudentEnrollment")
     marked_by: Mapped["User | None"] = relationship("User")
-    audit_history: Mapped[list["AttendanceAuditHistory"]] = relationship(
-        "AttendanceAuditHistory", back_populates="record", cascade="all, delete-orphan"
-    )
+
 
     __table_args__ = (
         UniqueConstraint("session_id", "student_id", name="uq_attendance_record_session_student"),
@@ -150,7 +148,7 @@ class AttendanceAuditHistory(Base):
     )
 
     # Relationships
-    record: Mapped["AttendanceRecord"] = relationship("AttendanceRecord", back_populates="audit_history")
+    record: Mapped["AttendanceRecord"] = relationship("AttendanceRecord")
     session: Mapped["AttendanceSession"] = relationship("AttendanceSession")
     student: Mapped["Student"] = relationship("Student")
     modified_by: Mapped["User | None"] = relationship("User")

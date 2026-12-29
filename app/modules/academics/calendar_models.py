@@ -18,7 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 from app.database.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
-    from app.modules.academics.structure_models import AcademicYear, Grade, Section
+    from app.modules.academics.structure_models import AcademicYear
     from app.modules.users.models import User
 
 
@@ -120,9 +120,7 @@ class SchoolHoliday(TimestampMixin, Base):
     def applicable_sections(self, sections: list[Any]) -> None:
         self.applicable_section_ids = [str(s.id) if hasattr(s, 'id') else str(s) for s in sections]
 
-    audit_history: Mapped[list["HolidayAuditHistory"]] = relationship(
-        "HolidayAuditHistory", back_populates="holiday", cascade="all, delete-orphan"
-    )
+
 
     __table_args__ = (
         Index("ix_school_holidays_academic_year_dates", "academic_year_id", "start_date", "end_date"),
@@ -176,7 +174,7 @@ class HolidayAuditHistory(Base):
         DateTime(timezone=True), nullable=False, default=lambda: dt.datetime.now(dt.timezone.utc)
     )
 
-    holiday: Mapped["SchoolHoliday"] = relationship("SchoolHoliday", back_populates="audit_history")
+    holiday: Mapped["SchoolHoliday"] = relationship("SchoolHoliday")
     modified_by: Mapped["User | None"] = relationship("User")
 
     __table_args__ = (

@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     REDIS_ENABLED: bool = True
     CACHE_DEFAULT_TTL_SECONDS: int = 60
 
+    # MongoDB (Audit Logs)
+    MONGODB_URL: str = "mongodb://localhost:27017"
+    MONGODB_DB: str = "student_mgmt"
+    MONGODB_ENABLED: bool = False
+
     # Rate Limiting
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_DEFAULT: str = "300/minute"

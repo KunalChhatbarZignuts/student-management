@@ -8,13 +8,29 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.database.mongo import get_audit_collection
 from app.modules.audit.counter_models import IdCounter
 from app.modules.audit.models import AuditLog
 from app.modules.users.models import User
 
 
+class _MongoAuditDoc:
+    """Lightweight adapter matching AuditLog attributes for AuditLogRead serialization."""
+
+    def __init__(self, doc: dict[str, Any]) -> None:
+        self.id = uuid.UUID(doc["id"])
+        self.actor_user_id = uuid.UUID(doc["actor_user_id"]) if doc.get("actor_user_id") else None
+        self.actor_email = doc.get("actor_email")
+        self.action = doc["action"]
+        self.entity_type = doc["entity_type"]
+        self.entity_id = doc.get("entity_id")
+        self.metadata_ = doc.get("metadata") or {}
+        self.ip = doc.get("ip")
+        self.created_at = doc["created_at"]
+
+
 class AuditRepository:
-    """Repository encapsulating AuditLog and IdCounter persistence."""
+    """Repository encapsulating AuditLog (MongoDB with PostgreSQL fallback) and IdCounter persistence."""
 
     @staticmethod
     def create_log(
@@ -27,7 +43,28 @@ class AuditRepository:
         metadata: dict[str, Any] | None = None,
         ip: str | None = None,
         commit: bool = True,
-    ) -> AuditLog:
+    ) -> AuditLog | _MongoAuditDoc:
+        now = dt.datetime.now(dt.timezone.utc)
+        col = get_audit_collection()
+        if col is not None:
+            actor_email = None
+            if actor_user_id is not None:
+                actor = db.get(User, actor_user_id)
+                actor_email = actor.email if actor else None
+            doc = {
+                "id": str(uuid.uuid4()),
+                "actor_user_id": str(actor_user_id) if actor_user_id else None,
+                "actor_email": actor_email,
+                "action": action,
+                "entity_type": entity_type,
+                "entity_id": str(entity_id) if entity_id else None,
+                "metadata": metadata or {},
+                "ip": ip,
+                "created_at": now,
+            }
+            col.insert_one(doc)
+            return _MongoAuditDoc(doc)
+
         entry = AuditLog(
             actor_user_id=actor_user_id,
             action=action,
@@ -35,7 +72,7 @@ class AuditRepository:
             entity_id=str(entity_id) if entity_id else None,
             metadata_=metadata or {},
             ip=ip,
-            created_at=dt.datetime.now(dt.timezone.utc),
+            created_at=now,
         )
         db.add(entry)
         if commit:
@@ -52,7 +89,18 @@ class AuditRepository:
         limit: int = 50,
         action: str | None = None,
         actor_email: str | None = None,
-    ) -> tuple[list[AuditLog], int]:
+    ) -> tuple[list[AuditLog | _MongoAuditDoc], int]:
+        col = get_audit_collection()
+        if col is not None:
+            filt: dict[str, Any] = {}
+            if action:
+                filt["action"] = action
+            if actor_email:
+                filt["actor_email"] = {"$regex": actor_email.strip(), "$options": "i"}
+            total = col.count_documents(filt)
+            docs = list(col.find(filt).sort("created_at", -1).skip(skip).limit(limit))
+            return [_MongoAuditDoc(d) for d in docs], total
+
         query = select(AuditLog).outerjoin(User, AuditLog.actor_user_id == User.id)
         if action:
             query = query.where(AuditLog.action == action)

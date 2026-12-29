@@ -5,9 +5,8 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.modules.academics.structure_models import Grade, Section
+from app.database.mongo import get_mongo_collection
 from app.modules.attendance.models import (
-    AbsenceNotificationLog,
     AttendanceRecord,
     AttendanceSession,
     AttendanceStatus,
@@ -72,7 +71,13 @@ def dispatch_absence_notifications_for_session(
         )
     ).all()
 
-    created_logs: list[AbsenceNotificationLog] = []
+    col = get_mongo_collection("absence_notification_logs")
+    created_logs: list[dict] = []
+
+    def _insert_log(doc: dict) -> dict:
+        if col is not None:
+            col.insert_one(doc)
+        return doc
 
     for r in records:
         student = r.student
@@ -80,32 +85,30 @@ def dispatch_absence_notifications_for_session(
             continue
 
         # Prevent duplicate alert logs for the same record
-        existing_log = db.scalars(
-            select(AbsenceNotificationLog).where(
-                AbsenceNotificationLog.attendance_record_id == r.id
-            )
-        ).first()
-        if existing_log:
-            created_logs.append(existing_log)
-            continue
+        if col is not None:
+            existing_log = col.find_one({"attendance_record_id": str(r.id)})
+            if existing_log:
+                created_logs.append(existing_log)
+                continue
 
         student_name = f"{student.first_name} {student.last_name}".strip()
+        now = dt.datetime.now(dt.timezone.utc)
 
         if is_holiday:
-            log = AbsenceNotificationLog(
-                student_id=student.id,
-                parent_id=None,
-                attendance_record_id=r.id,
-                session_id=session.id,
-                date=session.date,
-                channel="IN_APP",
-                recipient=None,
-                status="SUPPRESSED_HOLIDAY",
-                message=f"Attendance marked absent on declared non-working day ({holiday_reason}). Alert suppressed.",
-                error_message=holiday_reason,
-            )
-            db.add(log)
-            created_logs.append(log)
+            created_logs.append(_insert_log({
+                "id": str(uuid.uuid4()),
+                "student_id": str(student.id),
+                "parent_id": None,
+                "attendance_record_id": str(r.id),
+                "session_id": str(session.id),
+                "date": session.date.isoformat(),
+                "channel": "IN_APP",
+                "recipient": None,
+                "status": "SUPPRESSED_HOLIDAY",
+                "message": f"Attendance marked absent on declared non-working day ({holiday_reason}). Alert suppressed.",
+                "error_message": holiday_reason,
+                "sent_at": now,
+            }))
             continue
 
         # Resolve Parent contact
@@ -135,20 +138,20 @@ def dispatch_absence_notifications_for_session(
 
         if not recipient:
             # No reachable contact
-            log = AbsenceNotificationLog(
-                student_id=student.id,
-                parent_id=parent.id if parent else None,
-                attendance_record_id=r.id,
-                session_id=session.id,
-                date=session.date,
-                channel="IN_APP",
-                recipient=None,
-                status="SUPPRESSED_NO_CONTACT",
-                message=f"No parent or guardian contact information found for student {student_name}. Alert suppressed.",
-                error_message="Missing phone and email contact",
-            )
-            db.add(log)
-            created_logs.append(log)
+            created_logs.append(_insert_log({
+                "id": str(uuid.uuid4()),
+                "student_id": str(student.id),
+                "parent_id": str(parent.id) if parent else None,
+                "attendance_record_id": str(r.id),
+                "session_id": str(session.id),
+                "date": session.date.isoformat(),
+                "channel": "IN_APP",
+                "recipient": None,
+                "status": "SUPPRESSED_NO_CONTACT",
+                "message": f"No parent or guardian contact information found for student {student_name}. Alert suppressed.",
+                "error_message": "Missing phone and email contact",
+                "sent_at": now,
+            }))
             continue
 
         # Valid contact found -> Dispatch alert
@@ -158,36 +161,36 @@ def dispatch_absence_notifications_for_session(
             f"If this was unexpected, please contact the school administration."
         )
 
-        log = AbsenceNotificationLog(
-            student_id=student.id,
-            parent_id=parent.id if parent else None,
-            attendance_record_id=r.id,
-            session_id=session.id,
-            date=session.date,
-            channel="IN_APP",
-            recipient=recipient,
-            status="SENT",
-            message=alert_msg,
-            error_message=None,
-        )
-        db.add(log)
-        created_logs.append(log)
+        created_logs.append(_insert_log({
+            "id": str(uuid.uuid4()),
+            "student_id": str(student.id),
+            "parent_id": str(parent.id) if parent else None,
+            "attendance_record_id": str(r.id),
+            "session_id": str(session.id),
+            "date": session.date.isoformat(),
+            "channel": "IN_APP",
+            "recipient": recipient,
+            "status": "SENT",
+            "message": alert_msg,
+            "error_message": None,
+            "sent_at": now,
+        }))
 
-    db.commit()
-
-    sent_count = sum(1 for l in created_logs if l.status == "SENT")
-    suppressed_holiday = sum(1 for l in created_logs if l.status == "SUPPRESSED_HOLIDAY")
-    suppressed_no_contact = sum(1 for l in created_logs if l.status == "SUPPRESSED_NO_CONTACT")
-    failed_count = sum(1 for l in created_logs if l.status == "FAILED")
+    sent_count = sum(1 for l in created_logs if l["status"] == "SENT")
+    suppressed_holiday = sum(1 for l in created_logs if l["status"] == "SUPPRESSED_HOLIDAY")
+    suppressed_no_contact = sum(1 for l in created_logs if l["status"] == "SUPPRESSED_NO_CONTACT")
+    failed_count = sum(1 for l in created_logs if l["status"] == "FAILED")
 
     log_items: list[AbsenceNotificationLogItem] = []
     for l in created_logs:
-        st = db.get(Student, l.student_id)
-        pt = db.get(Parent, l.parent_id) if l.parent_id else None
+        sid = uuid.UUID(l["student_id"])
+        pid = uuid.UUID(l["parent_id"]) if l.get("parent_id") else None
+        st = db.get(Student, sid)
+        pt = db.get(Parent, pid) if pid else None
         log_items.append(
             AbsenceNotificationLogItem(
-                id=l.id,
-                student_id=l.student_id,
+                id=uuid.UUID(l["id"]),
+                student_id=sid,
                 student_name=f"{st.first_name} {st.last_name}" if st else "Student",
                 admission_number=(st.enrollment_number or st.student_code) if st else "",
                 grade_name=grade_name,
@@ -223,47 +226,66 @@ def list_absence_notification_logs(
     limit: int = 50,
 ) -> list[AbsenceNotificationLogItem]:
     """Retrieve history of absence notification dispatch logs."""
-    stmt = (
-        select(AbsenceNotificationLog)
-        .options(
-            joinedload(AbsenceNotificationLog.student).joinedload(Student.current_grade),
-            joinedload(AbsenceNotificationLog.student).joinedload(Student.current_section),
-            joinedload(AbsenceNotificationLog.parent),
-            joinedload(AbsenceNotificationLog.session),
-        )
-    )
+    col = get_mongo_collection("absence_notification_logs")
+    if col is None:
+        return []
 
+    query: dict = {}
     if target_date:
-        stmt = stmt.where(AbsenceNotificationLog.date == target_date)
+        query["date"] = target_date.isoformat()
     if student_id:
-        stmt = stmt.where(AbsenceNotificationLog.student_id == student_id)
+        query["student_id"] = str(student_id)
     if status_filter:
-        stmt = stmt.where(AbsenceNotificationLog.status == status_filter)
+        query["status"] = status_filter
 
-    logs = db.scalars(stmt.order_by(AbsenceNotificationLog.sent_at.desc()).limit(limit)).all()
+    logs = list(col.find(query).sort("sent_at", -1).limit(limit))
+    if not logs:
+        return []
+
+    student_ids = {uuid.UUID(l["student_id"]) for l in logs if l.get("student_id")}
+    parent_ids = {uuid.UUID(l["parent_id"]) for l in logs if l.get("parent_id")}
+    session_ids = {uuid.UUID(l["session_id"]) for l in logs if l.get("session_id")}
+
+    students_map = {
+        s.id: s
+        for s in db.scalars(
+            select(Student)
+            .where(Student.id.in_(student_ids))
+            .options(joinedload(Student.current_grade), joinedload(Student.current_section))
+        ).all()
+    } if student_ids else {}
+    parents_map = {
+        p.id: p for p in db.scalars(select(Parent).where(Parent.id.in_(parent_ids))).all()
+    } if parent_ids else {}
+    sessions_map = {
+        s.id: s for s in db.scalars(select(AttendanceSession).where(AttendanceSession.id.in_(session_ids))).all()
+    } if session_ids else {}
+
     results: list[AbsenceNotificationLogItem] = []
-
     for l in logs:
-        st = l.student
-        pt = l.parent
-        ses = l.session
+        sid = uuid.UUID(l["student_id"])
+        pid = uuid.UUID(l["parent_id"]) if l.get("parent_id") else None
+        sess_id = uuid.UUID(l["session_id"]) if l.get("session_id") else None
+        st = students_map.get(sid)
+        pt = parents_map.get(pid) if pid else None
+        ses = sessions_map.get(sess_id) if sess_id else None
         grade = st.current_grade if st else None
         section = st.current_section if st else None
 
         results.append(
             AbsenceNotificationLogItem(
-                id=l.id,
-                student_id=l.student_id,
+                id=uuid.UUID(l["id"]),
+                student_id=sid,
                 student_name=f"{st.first_name} {st.last_name}".strip() if st else "Student",
                 admission_number=(st.enrollment_number or st.student_code) if st else "",
                 grade_name=grade.name if grade else "N/A",
                 section_name=section.name if section else "N/A",
-                parent_id=l.parent_id,
+                parent_id=pid,
                 parent_name=f"{pt.first_name} {pt.last_name}".strip() if pt else None,
-                date=l.date,
+                date=dt.date.fromisoformat(l["date"]) if isinstance(l["date"], str) else l["date"],
                 period=ses.period if ses else 1,
-                channel=l.channel,
-                recipient=l.recipient,
+                channel=l["channel"],
+                recipient=l.get("recipient"),
                 status=l.status,
                 message=l.message,
                 error_message=l.error_message,

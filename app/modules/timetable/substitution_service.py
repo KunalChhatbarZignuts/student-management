@@ -6,9 +6,6 @@ from app.core.exceptions import BadRequestError, NotFoundError
 from sqlalchemy.orm import Session, joinedload
 
 from app.modules.academics.structure_models import (
-    Grade,
-    Period,
-    Section,
     TeacherSubject,
     TeacherSubstitution,
     Timetable,

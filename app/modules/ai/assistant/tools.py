@@ -9,7 +9,6 @@ from app.modules.attendance.models import AttendanceRecord
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
 from app.modules.ai.learning.models import SubjectChapter, ChapterTopic
 from app.modules.academics.classroom_models import Subject
-from app.modules.examinations.models import Examination
 from app.modules.attendance.leave_models import StudentLeaveApplication
 from app.modules.students.models import Student
 from app.modules.academics import calendar_service

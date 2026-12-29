@@ -78,9 +78,7 @@ class OnlineClass(TimestampMixin, Base):
     whiteboard_state: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
     materials_list: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
 
-    audit_logs: Mapped[list["OnlineClassroomAuditLog"]] = relationship(
-        "OnlineClassroomAuditLog", back_populates="online_class", cascade="all, delete-orphan"
-    )
+
 
     __table_args__ = (
         Index("ix_online_classes_teacher_status", "teacher_id", "status"),
@@ -201,5 +199,5 @@ class OnlineClassroomAuditLog(TimestampMixin, Base):
     event_details: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
 
     # Relationships
-    online_class: Mapped["OnlineClass"] = relationship("OnlineClass", back_populates="audit_logs")
+    online_class: Mapped["OnlineClass"] = relationship("OnlineClass")
     actor: Mapped["User"] = relationship("User")

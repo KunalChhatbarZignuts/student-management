@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.attendance.leave_models import StudentLeaveApplication
-from app.modules.attendance.models import AttendanceRecord, AttendanceSession
+from app.modules.attendance.models import AttendanceSession
 
 
 class AttendanceRepository:

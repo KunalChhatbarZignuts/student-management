@@ -52,7 +52,8 @@ def list_audit_logs(
     items = [
         AuditLogRead(
             id=log.id,
-            actor_email=log.actor.email if log.actor else None,
+            actor_email=getattr(log, "actor_email", None)
+            or (log.actor.email if getattr(log, "actor", None) else None),
             action=log.action,
             entity_type=log.entity_type,
             entity_id=log.entity_id,

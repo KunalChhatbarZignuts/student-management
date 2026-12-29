@@ -14,6 +14,20 @@ services:
       timeout: 3s
       retries: 10
 
+  mongo:
+    image: mongo:7
+    container_name: sms-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   backend:
     build:
       context: .
@@ -26,6 +40,8 @@ services:
       DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-password}@host.docker.internal:5432/${POSTGRES_DB:-student_mgmt}
       REDIS_URL: redis://redis:6379/0
       REDIS_ENABLED: "true"
+      MONGODB_URL: mongodb://host.docker.internal:27017
+      MONGODB_ENABLED: "true"
       LOG_FORMAT: json
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     extra_hosts:
@@ -54,6 +70,8 @@ services:
       DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-password}@host.docker.internal:5432/${POSTGRES_DB:-student_mgmt}
       REDIS_URL: redis://redis:6379/0
       REDIS_ENABLED: "true"
+      MONGODB_URL: mongodb://host.docker.internal:27017
+      MONGODB_ENABLED: "true"
       LOG_FORMAT: json
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -97,3 +115,4 @@ services:
 
 volumes:
   redis_data:
+  mongo_data:

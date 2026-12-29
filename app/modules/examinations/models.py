@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from app.modules.academics.structure_models import AcademicYear, Grade, Section
     from app.modules.academics.classroom_models import Subject
     from app.modules.students.models import Student
-    from app.modules.users.models import User
 
 
 class ExamType(str, enum.Enum):

@@ -62,7 +62,6 @@ from app.modules.attendance.models import (
     AttendanceSession,
     AttendanceStatus,
 )
-from app.modules.audit.models import AuditLog
 from app.modules.academics.calendar_models import (
     HolidayAuditHistory,
     HolidayCategory,
@@ -107,7 +106,6 @@ __all__ = [
     "AttendanceRecord",
     "AttendanceSession",
     "AttendanceStatus",
-    "AuditLog",
     "EnrollmentStatus",
     "ExamStatus",
     "ExamType",

@@ -1,18 +1,18 @@
 import logging
 import uuid
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
+from app.database.mongo import get_mongo_collection
 from app.modules.online_classroom.models import (
     OnlineClass,
     OnlineClassParticipant,
     OnlineClassRecording,
     OnlineClassStatus,
-    OnlineClassroomAuditLog,
     OnlineMeetingSession,
     OnlineSessionAttendee,
 )
@@ -816,13 +816,15 @@ class OnlineClassroomService:
         recording.is_published = False
 
         # Add audit log
-        audit = OnlineClassroomAuditLog(
-            online_class_id=recording.online_class_id,
-            actor_user_id=admin_user_id,
-            event_action="RECORDING_ARCHIVED",
-            event_details={"recording_id": str(recording_id), "file_name": recording.file_name},
-        )
-        db.add(audit)
+        if (col := get_mongo_collection("online_classroom_audit_logs")) is not None:
+            col.insert_one({
+                "id": str(uuid.uuid4()),
+                "online_class_id": str(recording.online_class_id),
+                "actor_user_id": str(admin_user_id) if admin_user_id else None,
+                "event_action": "RECORDING_ARCHIVED",
+                "event_details": {"recording_id": str(recording_id), "file_name": recording.file_name},
+                "created_at": datetime.now(timezone.utc),
+            })
         db.commit()
         db.refresh(recording)
 
@@ -857,13 +859,15 @@ class OnlineClassroomService:
 
         db.delete(recording)
 
-        audit = OnlineClassroomAuditLog(
-            online_class_id=online_class_id,
-            actor_user_id=admin_user_id,
-            event_action="RECORDING_DELETED",
-            event_details={"recording_id": str(recording_id), "file_name": file_name},
-        )
-        db.add(audit)
+        if (col := get_mongo_collection("online_classroom_audit_logs")) is not None:
+            col.insert_one({
+                "id": str(uuid.uuid4()),
+                "online_class_id": str(online_class_id),
+                "actor_user_id": str(admin_user_id) if admin_user_id else None,
+                "event_action": "RECORDING_DELETED",
+                "event_details": {"recording_id": str(recording_id), "file_name": file_name},
+                "created_at": datetime.now(timezone.utc),
+            })
         db.commit()
 
         return {"message": "Recording deleted successfully", "recording_id": str(recording_id)}
@@ -910,13 +914,15 @@ class OnlineClassroomService:
         db.add(recording)
         cls.is_recording_enabled = True
 
-        audit = OnlineClassroomAuditLog(
-            online_class_id=class_id,
-            actor_user_id=actor_user_id,
-            event_action="RECORDING_CREATED",
-            event_details={"recording_id": str(rec_id), "file_name": effective_file_name, "duration": duration_seconds},
-        )
-        db.add(audit)
+        if (col := get_mongo_collection("online_classroom_audit_logs")) is not None:
+            col.insert_one({
+                "id": str(uuid.uuid4()),
+                "online_class_id": str(class_id),
+                "actor_user_id": str(actor_user_id) if actor_user_id else None,
+                "event_action": "RECORDING_CREATED",
+                "event_details": {"recording_id": str(rec_id), "file_name": effective_file_name, "duration": duration_seconds},
+                "created_at": datetime.now(timezone.utc),
+            })
         db.commit()
         db.refresh(recording)
 

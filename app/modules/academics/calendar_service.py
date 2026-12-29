@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.academics.structure_models import AcademicYear, Grade, Section
 from app.modules.attendance.models import AttendanceSession
+from app.database.mongo import get_mongo_collection
 from app.modules.academics.calendar_models import (
-    HolidayAuditHistory,
     HolidayCategory,
     SchoolCalendarSettings,
     SchoolHoliday,
@@ -348,21 +348,23 @@ def create_school_holiday(
     db.flush()
 
     # Audit log
-    audit = HolidayAuditHistory(
-        holiday_id=holiday.id,
-        action="CREATED",
-        previous_state=None,
-        new_state={
-            "name": holiday.name,
-            "category": cat.name,
-            "start_date": str(holiday.start_date),
-            "end_date": str(holiday.end_date),
-            "grades_count": len(holiday.applicable_grades),
-        },
-        reason="Holiday created",
-        modified_by_user_id=actor_user_id,
-    )
-    db.add(audit)
+    if (col := get_mongo_collection("holiday_audit_history")) is not None:
+        col.insert_one({
+            "id": str(uuid.uuid4()),
+            "holiday_id": str(holiday.id),
+            "action": "CREATED",
+            "previous_state": None,
+            "new_state": {
+                "name": holiday.name,
+                "category": cat.name,
+                "start_date": str(holiday.start_date),
+                "end_date": str(holiday.end_date),
+                "grades_count": len(holiday.applicable_grades),
+            },
+            "reason": "Holiday created",
+            "modified_by_user_id": str(actor_user_id) if actor_user_id else None,
+            "created_at": dt.datetime.now(dt.timezone.utc),
+        })
     db.commit()
     db.refresh(holiday)
 
@@ -412,20 +414,22 @@ def update_school_holiday(
         holiday.applicable_sections = list(sections)
 
     # Audit log
-    audit = HolidayAuditHistory(
-        holiday_id=holiday.id,
-        action="UPDATED",
-        previous_state=prev_state,
-        new_state={
-            "name": holiday.name,
-            "start_date": str(holiday.start_date),
-            "end_date": str(holiday.end_date),
-            "status": holiday.status,
-        },
-        reason=payload.reason or "Holiday details updated",
-        modified_by_user_id=actor_user_id,
-    )
-    db.add(audit)
+    if (col := get_mongo_collection("holiday_audit_history")) is not None:
+        col.insert_one({
+            "id": str(uuid.uuid4()),
+            "holiday_id": str(holiday.id),
+            "action": "UPDATED",
+            "previous_state": prev_state,
+            "new_state": {
+                "name": holiday.name,
+                "start_date": str(holiday.start_date),
+                "end_date": str(holiday.end_date),
+                "status": holiday.status,
+            },
+            "reason": payload.reason or "Holiday details updated",
+            "modified_by_user_id": str(actor_user_id) if actor_user_id else None,
+            "created_at": dt.datetime.now(dt.timezone.utc),
+        })
     db.commit()
     db.refresh(holiday)
     return _to_holiday_response(holiday)
@@ -442,15 +446,17 @@ def cancel_school_holiday(
         raise NotFoundError("Holiday not found")
 
     holiday.status = "cancelled"
-    audit = HolidayAuditHistory(
-        holiday_id=holiday.id,
-        action="CANCELLED",
-        previous_state={"status": "active"},
-        new_state={"status": "cancelled"},
-        reason=payload.reason,
-        modified_by_user_id=actor_user_id,
-    )
-    db.add(audit)
+    if (col := get_mongo_collection("holiday_audit_history")) is not None:
+        col.insert_one({
+            "id": str(uuid.uuid4()),
+            "holiday_id": str(holiday.id),
+            "action": "CANCELLED",
+            "previous_state": {"status": "active"},
+            "new_state": {"status": "cancelled"},
+            "reason": payload.reason,
+            "modified_by_user_id": str(actor_user_id) if actor_user_id else None,
+            "created_at": dt.datetime.now(dt.timezone.utc),
+        })
     db.commit()
     db.refresh(holiday)
     return _to_holiday_response(holiday)

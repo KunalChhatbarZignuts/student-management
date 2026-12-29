@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.students.models import Student
-from app.modules.academics.structure_models import Grade, StudentEnrollment
+from app.modules.academics.structure_models import StudentEnrollment
 from app.modules.academics.classroom_models import Subject
 from app.modules.ai.learning.models import (
     SubjectChapter,

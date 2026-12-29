@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.config import settings
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
-from app.modules.attendance.models import AttendanceAuditHistory, AttendanceRecord, AttendanceSession, AttendanceStatus
+from app.database.mongo import get_mongo_collection
+from app.modules.attendance.models import AttendanceRecord, AttendanceSession, AttendanceStatus
 from app.modules.academics.classroom_models import Subject, TeacherAssignment
 from app.modules.academics.structure_models import Grade, Section
 from app.modules.students.models import Student
@@ -312,16 +313,18 @@ def update_attendance_session(
         reason = (payload.correction_remark or item.remark or ("Teacher self-correction within grace window" if not is_admin else "Admin amendment")).strip()
         if rec:
             if rec.status != status_val:
-                audit = AttendanceAuditHistory(
-                    record_id=rec.id,
-                    session_id=session.id,
-                    student_id=rec.student_id,
-                    previous_status=rec.status,
-                    new_status=status_val,
-                    reason=reason,
-                    modified_by_user_id=actor_user_id,
-                )
-                db.add(audit)
+                if (col := get_mongo_collection("attendance_audit_history")) is not None:
+                    col.insert_one({
+                        "id": str(uuid.uuid4()),
+                        "record_id": str(rec.id),
+                        "session_id": str(session.id),
+                        "student_id": str(rec.student_id),
+                        "previous_status": rec.status,
+                        "new_status": status_val,
+                        "reason": reason,
+                        "modified_by_user_id": str(actor_user_id) if actor_user_id else None,
+                        "created_at": datetime.now(timezone.utc),
+                    })
             rec.status = status_val
             rec.remark = item.remark or rec.remark
         else:
@@ -334,16 +337,18 @@ def update_attendance_session(
             )
             db.add(new_rec)
             db.flush()
-            audit = AttendanceAuditHistory(
-                record_id=new_rec.id,
-                session_id=session.id,
-                student_id=item.student_id,
-                previous_status="UNRECORDED",
-                new_status=status_val,
-                reason=reason,
-                modified_by_user_id=actor_user_id,
-            )
-            db.add(audit)
+            if (col := get_mongo_collection("attendance_audit_history")) is not None:
+                col.insert_one({
+                    "id": str(uuid.uuid4()),
+                    "record_id": str(new_rec.id),
+                    "session_id": str(session.id),
+                    "student_id": str(item.student_id),
+                    "previous_status": "UNRECORDED",
+                    "new_status": status_val,
+                    "reason": reason,
+                    "modified_by_user_id": str(actor_user_id) if actor_user_id else None,
+                    "created_at": datetime.now(timezone.utc),
+                })
 
     db.commit()
     db.refresh(session)
@@ -1008,16 +1013,18 @@ def edit_attendance_record(
 
     if prev_status != new_status or payload.remark is not None:
         # Create audit entry
-        audit_entry = AttendanceAuditHistory(
-            record_id=rec.id,
-            session_id=session.id,
-            student_id=rec.student_id,
-            previous_status=prev_status,
-            new_status=new_status,
-            reason=payload.reason.strip(),
-            modified_by_user_id=actor_user_id,
-        )
-        db.add(audit_entry)
+        if (col := get_mongo_collection("attendance_audit_history")) is not None:
+            col.insert_one({
+                "id": str(uuid.uuid4()),
+                "record_id": str(rec.id),
+                "session_id": str(session.id),
+                "student_id": str(rec.student_id),
+                "previous_status": prev_status,
+                "new_status": new_status,
+                "reason": payload.reason.strip(),
+                "modified_by_user_id": str(actor_user_id) if actor_user_id else None,
+                "created_at": datetime.now(timezone.utc),
+            })
 
         rec.status = new_status
         if payload.remark is not None:
@@ -1279,33 +1286,54 @@ def get_attendance_audit_history(
     target_date: date | None,
     db: Session,
 ) -> list[AttendanceAuditItemResponse]:
-    stmt = (
-        select(AttendanceAuditHistory)
-        .outerjoin(AttendanceSession, AttendanceAuditHistory.session_id == AttendanceSession.id)
-    )
-    if section_id:
-        stmt = stmt.where(AttendanceSession.section_id == section_id)
-    if target_date:
-        stmt = stmt.where(AttendanceSession.date == target_date)
+    col = get_mongo_collection("attendance_audit_history")
+    if col is None:
+        return []
 
-    audits = db.execute(stmt.order_by(AttendanceAuditHistory.created_at.desc()).limit(100)).scalars().all()
+    mongo_query: dict[str, Any] = {}
+    if section_id or target_date:
+        sess_stmt = select(AttendanceSession.id)
+        if section_id:
+            sess_stmt = sess_stmt.where(AttendanceSession.section_id == section_id)
+        if target_date:
+            sess_stmt = sess_stmt.where(AttendanceSession.date == target_date)
+        session_ids = [str(sid) for sid in db.execute(sess_stmt).scalars().all()]
+        if not session_ids:
+            return []
+        mongo_query["session_id"] = {"$in": session_ids}
+
+    docs = list(col.find(mongo_query).sort("created_at", -1).limit(100))
+    if not docs:
+        return []
+
+    student_ids = {uuid.UUID(d["student_id"]) for d in docs if d.get("student_id")}
+    user_ids = {uuid.UUID(d["modified_by_user_id"]) for d in docs if d.get("modified_by_user_id")}
+    students_map = {
+        s.id: s for s in db.execute(select(Student).where(Student.id.in_(student_ids))).scalars().all()
+    } if student_ids else {}
+    users_map = {
+        u.id: u for u in db.execute(select(User).where(User.id.in_(user_ids))).scalars().all()
+    } if user_ids else {}
 
     results = []
-    for a in audits:
-        stu = a.student
+    for d in docs:
+        sid = uuid.UUID(d["student_id"])
+        stu = students_map.get(sid)
+        uid = uuid.UUID(d["modified_by_user_id"]) if d.get("modified_by_user_id") else None
+        usr = users_map.get(uid) if uid else None
         results.append(
             AttendanceAuditItemResponse(
-                id=a.id,
-                record_id=a.record_id,
-                session_id=a.session_id,
-                student_id=a.student_id,
+                id=uuid.UUID(d["id"]),
+                record_id=uuid.UUID(d["record_id"]),
+                session_id=uuid.UUID(d["session_id"]),
+                student_id=sid,
                 student_name=f"{stu.first_name} {stu.last_name}" if stu else "Student",
                 enrollment_number=stu.enrollment_number if stu else None,
-                previous_status=a.previous_status,
-                new_status=a.new_status,
-                reason=a.reason,
-                modified_by_name=a.modified_by.email if a.modified_by else None,
-                created_at=a.created_at,
+                previous_status=d["previous_status"],
+                new_status=d["new_status"],
+                reason=d["reason"],
+                modified_by_name=usr.email if usr else None,
+                created_at=d["created_at"],
             )
         )
     return results

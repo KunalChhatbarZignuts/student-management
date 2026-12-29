@@ -17,6 +17,9 @@ Features JWT authentication, role-based access control (RBAC), academic structur
 | **SQLAlchemy** | `2.1.6` | Database ORM (`Mapped` typed mapping style) |
 | **psycopg[binary]** | `3.3.6` | PostgreSQL DBAPI 3 driver |
 | **alembic** | `1.20.1` | Transactional database schema migrations |
+| **pymongo** | `4.20.3` | MongoDB client for `audit_logs` collection |
+| **arq** | `0.28.0` | Redis-backed async background jobs & scheduled crons |
+| **logfire** | `6.2.0` | Optional OpenTelemetry tracing for FastAPI & SQLAlchemy |
 | **pydantic** | `2.14.1` | Data validation and serialization (Pydantic v2) |
 | **pydantic-settings** | `2.16.2` | Environment variables loading (`.env`) |
 | **argon2-cffi** | `25.1.0` | Password hashing (Argon2id algorithm) |
@@ -214,7 +217,7 @@ Allowed import directions are strictly one-way (acyclic):
 11. **Digital School Diary (`/api/v1/diary`)**: Targeted teacher notes/homework, student read receipts, parent signatures, and 1-on-1 teacher-parent conversation threads.
 12. **Online Classroom (`/api/v1/online-classes`)**: LiveKit WebRTC meeting tokens (Teacher/Student/Admin Observer) and WebSocket hub (`/feed/ws`, `/{class_id}/ws`) for whiteboard sync, waiting room, polls, hand raises, and chat.
 13. **AI Student Assistant & Personalized Learning (`/api/v1/student/assistant`, `/api/v1/students/me/learning-assistant`)**: HuggingFace Qwen 2.5 SSE streaming chat, 10 school database tools, `pgvector` semantic RAG, topic mastery tracking, study planners, Pomodoro focus sessions, and practice quizzes.
-14. **Audit & ID Sequences (`/api/v1/audit`)**: Immutable JSONB audit trail (`audit_logs`) and transactional sequential business ID generator.
+14. **Audit & ID Sequences (`/api/v1/audit`)**: Operational audit trail stored in MongoDB (`student_mgmt.audit_logs`, with `MONGODB_ENABLED=true`) and transactional sequential business ID generator (`id_sequences` in PostgreSQL).
 
 ---
 
@@ -311,7 +314,7 @@ PYTHONPATH=. ./venv/bin/python app/cli/provision_super_admin.py
 - [x] **Context-Derived RBAC:** Class Teacher authorization resolves dynamically from database assignments.
 - [x] **Pagination Caps & Pool Guardrails:** `le=100` enforced across list endpoints, QueuePool + Postgres `statement_timeout` bounds, and `503` pool-busy handling.
 - [x] **Redis Read-Through Cache & Global Rate Limiting:** $O(1)$ epoch namespace invalidation with offline circuit-breaker fallback + global `slowapi` rate limiting (`429` + `Retry-After`).
-- [x] **Comprehensive Audit Trail:** Immutable JSONB operational logging in PostgreSQL (`audit_logs`, `attendance_audit_history`).
+- [x] **Comprehensive Audit Trail:** Operational audit logging in MongoDB (`student_mgmt.audit_logs`) and `attendance_audit_history` in PostgreSQL.
 
 
 # Run in foreground (Ctrl+C to stop)
