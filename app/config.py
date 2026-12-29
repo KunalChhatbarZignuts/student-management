@@ -92,6 +92,14 @@ class Settings(BaseSettings):
     HUGGINGFACE_ENDPOINT_URL: str | None = None
     AI_FALLBACK_DETERMINISTIC: bool = True
 
+    # Unified LLM Integration (OpenAI / Gemini / Ollama)
+    LLM_ENABLED: bool = False
+    LLM_PROVIDER: str = "openai"  # openai | gemini | ollama
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_BASE_URL: str | None = None
+    LLM_TIMEOUT_SECONDS: float = 15.0
+
     # Seed super admin (used by seed script only)
     SEED_SUPER_ADMIN_EMAIL: str = "admin@school.local"
     SEED_SUPER_ADMIN_PASSWORD: str = "ChangeMe@1234"

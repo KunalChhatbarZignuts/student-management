@@ -36,10 +36,10 @@ def process_student_chat(student_id: uuid.UUID, message: str, db: Session) -> Ch
     rec_info = f"{top_rec.subject_name}: {top_rec.topic_title}" if top_rec else "All caught up"
     plan_info = ", ".join([f"{i.subject_name} ({i.duration_minutes}m)" for i in pending_plan_items]) if pending_plan_items else "All daily tasks completed"
 
+    from app.modules.ai.llm_client import generate_completion, is_llm_configured
     from app.modules.ai.assistant.hf_provider import hf_provider
-    if hf_provider.is_configured():
-        try:
-            system_prompt = f"""You are the AI Personal Learning Assistant for {student.first_name}, a student in {student.class_name or 'High School'}.
+
+    system_prompt = f"""You are the AI Personal Learning Assistant for {student.first_name}, a student in {student.class_name or 'High School'}.
 Your role is to act as an encouraging, pedagogically sound, and supportive academic coach.
 
 Verified Student Academic Context:
@@ -57,6 +57,26 @@ Rules:
 5. Strictly decline non-educational or harmful questions.
 6. Keep responses concise, clear, and inspiring (under 150 words).
 """
+
+    if is_llm_configured():
+        llm_text = generate_completion(
+            messages=[{"role": "user", "content": message}],
+            system_prompt=system_prompt,
+            max_tokens=512,
+            temperature=0.7,
+        )
+        if llm_text:
+            return ChatResponse(
+                reply=llm_text.strip(),
+                suggested_actions=[
+                    ChatActionSuggestion(label="View Today's Study Plan", action_type="NAVIGATE_PLAN"),
+                    ChatActionSuggestion(label="Start Recommended Practice", action_type="START_PRACTICE"),
+                ],
+                timestamp=dt.datetime.now(dt.timezone.utc),
+            )
+
+    if hf_provider.is_configured():
+        try:
             messages = [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": message},
