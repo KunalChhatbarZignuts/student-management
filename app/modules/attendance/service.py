@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from typing import Any
 
 from sqlalchemy import func, or_, select
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError
@@ -500,7 +501,7 @@ def get_class_attendance_summary(
 # ==========================================
 
 from app.modules.academics.structure_models import AcademicYear, Grade, Section, StudentEnrollment
-from app.modules.attendance.models import AttendanceAuditHistory
+
 from app.modules.attendance.schemas import (
     AdminAttendanceOverviewResponse,
     AdminAttendanceRecordUpdate,
