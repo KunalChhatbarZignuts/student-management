@@ -36,10 +36,16 @@ import Brightness4Icon from '@mui/icons-material/Brightness4';
 import Brightness7Icon from '@mui/icons-material/Brightness7';
 import LogoutIcon from '@mui/icons-material/Logout';
 import SchoolIcon from '@mui/icons-material/School';
+import VideoCameraFrontIcon from '@mui/icons-material/VideoCameraFront';
+import PsychologyIcon from '@mui/icons-material/Psychology';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
 
 import { useAuth } from '@/features/auth/hooks';
 import { useUiStore } from '@/store/uiStore';
 import { ROLES, APP_NAME } from '@/lib/constants';
+import { PageMotionWrapper } from '@/components/ui/animated';
+import FloatingAssistantWidget from '@/features/assistant/components/FloatingAssistantWidget';
 
 const DRAWER_WIDTH = 260;
 
@@ -68,6 +74,18 @@ const navItems: NavItem[] = [
     roles: [ROLES.PARENT],
   },
   {
+    label: 'Digital Diary',
+    href: '/diary',
+    icon: <MenuBookIcon />,
+    roles: [ROLES.STUDENT, ROLES.PARENT],
+  },
+  {
+    label: 'Learning Assistant',
+    href: '/learning-assistant',
+    icon: <PsychologyIcon />,
+    roles: [ROLES.STUDENT, ROLES.PARENT],
+  },
+  {
     label: 'Examinations & Results',
     href: '/examinations',
     icon: <FactCheckIcon />,
@@ -91,6 +109,12 @@ const navItems: NavItem[] = [
     label: 'Leave Applications',
     href: '/leaves',
     icon: <EventNoteIcon />,
+  },
+  {
+    label: 'Online Classroom',
+    href: '/online-classroom',
+    icon: <VideoCameraFrontIcon />,
+    roles: [ROLES.STUDENT],
   },
   {
     label: 'Fee Details',
@@ -164,16 +188,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <ListItemButton
                 component={Link}
                 href={item.href}
-                prefetch={false}
                 selected={isActive}
                 onClick={() => setMobileOpen(false)}
                 sx={{
                   borderRadius: 2,
+                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                  '&:hover': {
+                    transform: 'translateX(4px)',
+                  },
                   '&.Mui-selected': {
                     bgcolor: 'primary.main',
                     color: '#ffffff',
                     '&:hover': {
                       bgcolor: 'primary.dark',
+                      transform: 'translateX(4px)',
                     },
                     '& .MuiListItemIcon-root': {
                       color: '#ffffff',
@@ -219,7 +247,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default', maxWidth: '100vw', overflowX: 'hidden' }}>
       <AppBar
         position="fixed"
         sx={{
@@ -351,13 +379,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         component="main"
         sx={{
           flexGrow: 1,
+          minWidth: 0,
+          maxWidth: '100%',
           p: { xs: 2, sm: 3 },
           width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
           mt: 8,
           minHeight: 'calc(100vh - 64px)',
         }}
       >
-        {children}
+        <PageMotionWrapper key={pathname}>
+          {children}
+        </PageMotionWrapper>
       </Box>
     </Box>
   );

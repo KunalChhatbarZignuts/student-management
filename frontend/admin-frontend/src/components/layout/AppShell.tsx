@@ -47,10 +47,13 @@ import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import PublishedWithChangesIcon from '@mui/icons-material/PublishedWithChanges';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
+import VideoCameraFrontIcon from '@mui/icons-material/VideoCameraFront';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
 
 import { useAuth } from '@/features/auth/hooks';
 import { useUiStore } from '@/store/uiStore';
 import { ROLES, APP_NAME } from '@/lib/constants';
+import { PageMotionWrapper } from '@/components/ui/animated';
 
 const DRAWER_WIDTH = 260;
 
@@ -59,6 +62,7 @@ interface NavItem {
   href: string;
   icon: React.ReactNode;
   roles?: string[];
+  permission?: string;
 }
 
 const navItems: NavItem[] = [
@@ -72,60 +76,70 @@ const navItems: NavItem[] = [
     href: '/admissions/create',
     icon: <HowToRegIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'admissions',
   },
   {
     label: 'Students',
     href: '/students',
     icon: <SchoolIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'students',
   },
   {
     label: 'Teachers',
     href: '/teachers',
     icon: <PeopleIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'teachers',
   },
   {
     label: 'Grades & Sections',
     href: '/grades',
     icon: <ClassIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'academics',
   },
   {
     label: 'Academic Enrollments',
     href: '/enrollments',
     icon: <HistoryEduIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'academics',
   },
   {
     label: 'Academic Rollover',
     href: '/enrollments/rollover',
     icon: <PublishedWithChangesIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'academics',
   },
   {
     label: 'Fee Counter POS',
     href: '/fees/pos',
     icon: <PointOfSaleIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'fees',
   },
   {
     label: 'Fee Management',
     href: '/fees',
     icon: <AccountBalanceWalletIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'fees',
   },
   {
     label: 'Teacher Substitutions',
     href: '/timetable/substitutions',
     icon: <SwapHorizIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'academics',
   },
   {
     label: 'Timetables',
     href: '/timetable',
     icon: <ScheduleIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'academics',
   },
   // {
   //   label: 'Absence Notifications',
@@ -138,6 +152,7 @@ const navItems: NavItem[] = [
     href: '/examinations',
     icon: <AssignmentIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'examinations',
   },
   {
     label: 'User Accounts',
@@ -150,12 +165,32 @@ const navItems: NavItem[] = [
     href: '/parents',
     icon: <FamilyRestroomIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'students',
   },
   {
     label: 'Leave Monitoring',
     href: '/leave-monitoring',
     icon: <AssignmentTurnedInIcon />,
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    permission: 'attendance',
+  },
+  {
+    label: 'Classroom Monitoring',
+    href: '/admin/online-classroom',
+    icon: <VideoCameraFrontIcon />,
+    roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+  },
+  {
+    label: 'Online Classroom',
+    href: '/online-classroom',
+    icon: <VideoCameraFrontIcon />,
+    roles: [ROLES.TEACHER],
+  },
+  {
+    label: 'Digital Diary',
+    href: '/diary',
+    icon: <MenuBookIcon />,
+    roles: [ROLES.TEACHER],
   },
   {
     label: 'My Classes',
@@ -242,7 +277,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const filteredNavItems = navItems.filter((item) => {
     if (!item.roles) return true;
-    return role ? item.roles.includes(role) : false;
+    const hasRole = role ? item.roles.includes(role) : false;
+    if (!hasRole) return false;
+
+    // Granular admin permission check
+    if (role === ROLES.ADMIN && item.permission) {
+      const perms = user?.admin_permissions || [];
+      if (!perms.includes('*') && !perms.includes(item.permission)) {
+        return false;
+      }
+    }
+    return true;
   });
 
   const drawerContent = (
@@ -283,16 +328,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <ListItemButton
                 component={Link}
                 href={item.href}
-                prefetch={false}
                 selected={isActive}
                 onClick={() => setMobileOpen(false)}
                 sx={{
                   borderRadius: 2,
+                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                  '&:hover': {
+                    transform: 'translateX(4px)',
+                  },
                   '&.Mui-selected': {
                     bgcolor: 'primary.main',
                     color: '#ffffff',
                     '&:hover': {
                       bgcolor: 'primary.dark',
+                      transform: 'translateX(4px)',
                     },
                     '& .MuiListItemIcon-root': {
                       color: '#ffffff',
@@ -477,7 +526,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             minHeight: 'calc(100vh - 64px)',
           }}
         >
-          {children}
+          <PageMotionWrapper key={pathname}>
+            {children}
+          </PageMotionWrapper>
         </Box>
       </Box>
     </AppShellContext.Provider>

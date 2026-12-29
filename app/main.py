@@ -1,103 +1,139 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-from slowapi.errors import RateLimitExceeded
+import datetime as dt
+from contextlib import asynccontextmanager
 
-from app.api.v1 import (
-    admin_classes,
-    absence_notifications,
-    admin_attendance,
-    admin_grades,
-    admin_sections,
-    admin_students,
-    admin_teachers,
-    admin_teacher_subjects,
-    admin_users,
-    admissions,
-    audit_logs,
+from fastapi import FastAPI, Response, status
+from fastapi.responses import PlainTextResponse
+from sqlalchemy import text
+
+from app.config import settings
+from app.core.cache import cache_service
+from app.core.exceptions import register_exception_handlers
+from app.core.logging import configure_logging
+from app.core.middleware import metrics_registry, register_middlewares
+from app.core.rate_limit import limiter
+from app.database.session import SessionLocal, engine
+from app.modules.online_classroom.ws_manager import ws_manager
+
+configure_logging()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await ws_manager.start_pubsub()
+    try:
+        yield
+    finally:
+        await ws_manager.stop_pubsub()
+from app.modules import (
+    academics,
+    ai,
+    attendance,
+    audit,
     auth,
-    calendar,
-    enrollments,
+    diary,
     examinations,
-    fee_pos,
     fees,
-    leaves,
+    online_classroom,
     parents,
-    rollover,
     students,
-    substitutions,
-    teacher_classes,
-    teacher_attendance,
-    teacher_sections,
-    teacher_subjects,
     teachers,
-    timetables,
+    timetable,
+    users,
 )
-from app.core.config import settings
-from app.core.rate_limit import _rate_limit_exceeded_handler, limiter
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Student Management System API",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
-# Attach slowapi rate limiter
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+register_middlewares(app)
+register_exception_handlers(app)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-# GZip compression for payloads >= 1KB (70-85% size reduction)
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+if settings.LOGFIRE_ENABLED:
+    import logfire
 
-# Include API Routers
+    logfire.configure(
+        token=settings.LOGFIRE_TOKEN or None,
+        service_name=settings.LOGFIRE_SERVICE_NAME,
+        send_to_logfire="if-token-present",
+    )
+    logfire.instrument_fastapi(app)
+    logfire.instrument_sqlalchemy(engine=engine)
+
+# Include Domain Module Routers
 app.include_router(auth.router, prefix="/api/v1")
-app.include_router(admin_students.router, prefix="/api/v1")
-app.include_router(admissions.router, prefix="/api/v1")
-app.include_router(admin_teachers.router, prefix="/api/v1")
-app.include_router(admin_teacher_subjects.router, prefix="/api/v1")
-app.include_router(admin_users.router, prefix="/api/v1")
-app.include_router(admin_classes.router, prefix="/api/v1")
-app.include_router(admin_grades.router, prefix="/api/v1")
-app.include_router(admin_attendance.router, prefix="/api/v1")
-app.include_router(admin_sections.router, prefix="/api/v1")
-app.include_router(audit_logs.router, prefix="/api/v1")
-app.include_router(calendar.router, prefix="/api/v1")
-app.include_router(fees.router, prefix="/api/v1")
+app.include_router(users.router, prefix="/api/v1")
+app.include_router(students.router, prefix="/api/v1")
 app.include_router(parents.router, prefix="/api/v1")
 app.include_router(teachers.router, prefix="/api/v1")
-app.include_router(teacher_classes.router, prefix="/api/v1")
-app.include_router(teacher_attendance.router, prefix="/api/v1")
-app.include_router(teacher_sections.router, prefix="/api/v1")
-app.include_router(teacher_subjects.router, prefix="/api/v1")
-app.include_router(students.router, prefix="/api/v1")
-app.include_router(leaves.router, prefix="/api/v1")
+app.include_router(academics.router, prefix="/api/v1")
+app.include_router(timetable.router, prefix="/api/v1")
+app.include_router(attendance.router, prefix="/api/v1")
 app.include_router(examinations.router, prefix="/api/v1")
-app.include_router(enrollments.router, prefix="/api/v1")
-app.include_router(timetables.router, prefix="/api/v1")
-app.include_router(substitutions.router, prefix="/api/v1")
-app.include_router(fee_pos.router, prefix="/api/v1")
-app.include_router(absence_notifications.router, prefix="/api/v1")
-app.include_router(rollover.router, prefix="/api/v1")
+app.include_router(fees.router, prefix="/api/v1")
+app.include_router(diary.router, prefix="/api/v1")
+app.include_router(online_classroom.router, prefix="/api/v1")
+app.include_router(ai.router, prefix="/api/v1")
+app.include_router(audit.router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Root"])
+@limiter.exempt
 def root() -> dict:
     return {
         "message": f"{settings.PROJECT_NAME} is running",
+        "version": "1.0.0",
         "health": "/health",
+        "readiness": "/health/ready",
         "docs": "/docs",
         "redoc": "/redoc",
     }
 
 
 @app.get("/health", tags=["Health"])
+@limiter.exempt
 def health_check() -> dict:
-    return {"status": "ok"}
+    """Liveness probe: verifies the application process is running."""
+    return {
+        "status": "ok",
+        "service": settings.PROJECT_NAME,
+        "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
+    }
+
+
+@app.get("/metrics", tags=["Observability"], response_class=PlainTextResponse)
+@limiter.exempt
+def prometheus_metrics() -> str:
+    """Expose Prometheus-compatible request and error metrics."""
+    return metrics_registry.render_prometheus()
+
+
+@app.get("/health/ready", tags=["Health"])
+@app.get("/ready", tags=["Health"])
+@limiter.exempt
+def readiness_check(response: Response) -> dict:
+    """Readiness probe: verifies database and cache status before routing traffic."""
+    redis_status = cache_service.status()
+    try:
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+        finally:
+            db.close()
+        return {
+            "status": "ready",
+            "database": "connected",
+            "redis": redis_status,
+            "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
+        }
+    except Exception as exc:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {
+            "status": "unhealthy",
+            "database": "disconnected",
+            "redis": redis_status,
+            "error": str(exc),
+            "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
+        }
