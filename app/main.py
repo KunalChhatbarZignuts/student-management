@@ -76,6 +76,8 @@ app.include_router(fees.router, prefix="/api/v1")
 app.include_router(diary.router, prefix="/api/v1")
 app.include_router(online_classroom.router, prefix="/api/v1")
 app.include_router(ai.router, prefix="/api/v1")
+from app.modules.ai.assistant.router import role_aware_llm_chat
+app.add_api_route("/api/v1/ai/assistant/chat", role_aware_llm_chat, methods=["POST"], tags=["AI Assistant"])
 app.include_router(audit.router, prefix="/api/v1")
 
 

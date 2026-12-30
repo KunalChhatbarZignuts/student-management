@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     MONGODB_URL: str = "mongodb://localhost:27017"
     MONGODB_DB: str = "student_mgmt"
     MONGODB_ENABLED: bool = False
+    AUDIT_LOG_RETENTION_DAYS: int = 180
+    NOTIFICATION_LOG_RETENTION_DAYS: int = 90
 
     # Rate Limiting
     RATE_LIMIT_ENABLED: bool = True

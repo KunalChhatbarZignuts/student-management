@@ -525,5 +525,75 @@ async def transcribe_student_audio(
     )
 
 
+from pydantic import BaseModel, Field
+
+
+class RoleChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+class RoleChatResponse(BaseModel):
+    reply: str
+    role: str
+    provider: str
+
+
+@router.post(
+    "/chat",
+    response_model=RoleChatResponse,
+    summary="Role-aware LLM chat assistant for admin, teacher, student, and parent",
+)
+def role_aware_llm_chat(
+    payload: RoleChatRequest,
+    current_user: User = Depends(
+        require_roles(
+            UserRole.STUDENT.value,
+            UserRole.TEACHER.value,
+            UserRole.ADMIN.value,
+            UserRole.SUPER_ADMIN.value,
+            UserRole.PARENT.value,
+        )
+    ),
+    db: Session = Depends(get_db),
+):
+    """Unified role-aware LLM chat endpoint grounded with live database data."""
+    from app.config import settings
+    from app.modules.ai.db_context import build_live_db_context
+    from app.modules.ai.llm_client import generate_completion
+
+    role = current_user.role
+    role_prompts = {
+        "super_admin": "You are an AI School Operations Assistant for a Super Admin. Answer strictly using the verified live database records provided below when present.",
+        "admin": "You are an AI School Operations Assistant for a School Admin. Answer strictly using the verified live database records provided below when present.",
+        "teacher": "You are an AI Teaching Assistant. Answer strictly using the verified live database records provided below when present.",
+        "student": "You are an AI Personal Learning Assistant for a student. Help with study plans, homework, and exam prep concisely.",
+        "parent": "You are an AI Parent Portal Assistant. Help parents understand attendance, fees, and academic progress concisely.",
+    }
+    system_prompt = role_prompts.get(role, role_prompts["student"])
+
+    db_context, direct_answer = build_live_db_context(payload.message, role, db)
+    if db_context:
+        system_prompt = f"{system_prompt}\n\nVerified Live Database Context:\n{db_context}"
+
+    llm_reply = generate_completion(
+        messages=[{"role": "user", "content": payload.message}],
+        system_prompt=system_prompt,
+        max_tokens=512,
+        temperature=0.3 if db_context else 0.6,
+    )
+    if llm_reply:
+        return RoleChatResponse(reply=llm_reply.strip(), role=role, provider=settings.LLM_PROVIDER)
+
+    if direct_answer:
+        return RoleChatResponse(reply=direct_answer, role=role, provider="database")
+
+    return RoleChatResponse(
+        reply=f"[{role.upper()} Assistant] LLM is currently offline; deterministic mode active. You asked: {payload.message}",
+        role=role,
+        provider="deterministic",
+    )
+
+
+
 
 

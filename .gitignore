@@ -225,3 +225,7 @@ probe_report.json
 
 /reports
 /tasks
+
+# Generated /brag launch video outputs
+brag-output/
+brag-output-*/

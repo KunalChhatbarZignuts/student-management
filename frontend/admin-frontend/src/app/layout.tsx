@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import * as React from 'react';
 import AppProviders from '@/components/providers/AppProviders';
 import NextTopLoader from 'nextjs-toploader';
+import RoleAssistantWidget from '@/components/RoleAssistantWidget';
 
 export const metadata: Metadata = {
   title: 'Student Management System - Admin Portal',
@@ -39,7 +40,10 @@ export default function RootLayout({
           speed={200}
           shadow="0 0 10px #1976d2,0 0 5px #1976d2"
         />
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          {children}
+          <RoleAssistantWidget />
+        </AppProviders>
       </body>
     </html>
   );
